@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圖片製作｜JIWU</title>
+<meta name="jiwu-release" content="20261209-image-create-overflow-controls-r2">
+<!-- JIWU_FAILOVER:BEGIN -->
+<script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
+<script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
+<!-- JIWU_FAILOVER:END -->
+<script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1">
+<script src="./shared.js?v=20261024-2" defer></script>
+<style>
+*{box-sizing:border-box}
+:root{
+ --ink:#333;--muted:#5d4a3a;--button-ink:#6f6f6f;--surface:#fff;
+ --accent:#dac7b7;--accent-ink:#5d4a3a;--line:#e8e8ec;
+ --card-shadow:0 5px 16px #29201a14,0 2px 5px #29201a08;
+ color:var(--ink);
+ font:14px/1.45 -apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;
+}
+[hidden]{display:none!important}
+.create-page{margin:0;padding:0!important;background:var(--surface)}
+button,input,textarea,select{font:inherit}
+button{
+ display:inline-flex;align-items:center;justify-content:center;min-height:38px;
+ padding:7px 11px;border:1px solid transparent;border-radius:8px;background:transparent;
+ color:var(--button-ink);font-weight:600;line-height:1.25;white-space:nowrap;
+ cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+button:active:not(:disabled){background:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.52;cursor:not-allowed}
+button:focus-visible{color:var(--accent-ink);font-weight:700}
+input:focus-visible,textarea:focus-visible,select:focus-visible,canvas:focus-visible{
+ outline:2px solid var(--accent-ink);outline-offset:2px;
+}
+.primary{font-weight:700}
+.topbar{
+ position:relative;height:auto;min-height:58px;display:flex;align-items:center;justify-content:flex-start;
+ gap:12px;padding:6px clamp(12px,2vw,28px);font-family:inherit;
+ background:var(--surface);box-shadow:0 1px 7px #29201a0a;white-space:nowrap;
+}
+.topbar strong{margin:0;font-size:16px}
+.topbar nav{position:static;margin:0;display:flex;flex-flow:row nowrap;align-items:center;gap:4px}
+.topbar nav a,.topbar #logout{
+ display:flex;align-items:center;min-width:0;min-height:44px;width:auto;height:auto;padding:0 13px;
+ border:1px solid transparent;border-radius:8px;background:transparent;color:var(--button-ink);font:inherit;
+}
+.topbar nav a[aria-current],.topbar nav a:focus-visible{background:transparent;color:var(--accent-ink);font-weight:700}
+.topbar nav a:active,.topbar #logout:active,.create-page .tool-login button:active{background:var(--accent);color:var(--accent-ink)}
+.topbar .desktop-label{display:inline}
+.topbar .mobile-label{display:none}
+.topbar #logout{margin-left:auto}
+.create-page .tool-login input{border-color:var(--accent-ink)}
+.create-page .tool-login button{background:transparent;color:var(--button-ink);border-color:transparent}
+main{padding:12px clamp(12px,2vw,28px) 16px}
+.page-head,.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.page-head h1{margin:0;font-size:18px;line-height:1.3}
+.workbench{
+ display:grid;grid-template-columns:minmax(0,1fr) clamp(244px,23vw,340px);gap:12px;
+ align-items:stretch;min-height:min(720px,calc(100svh - 86px));
+}
+.panel{min-width:0;background:var(--surface);border-radius:10px;box-shadow:var(--card-shadow)}
+.canvas-panel{display:flex;flex-direction:column;gap:8px;padding:12px}
+.canvas-toolbar{
+ min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;
+}
+.tool-buttons,.presets{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.presets [aria-pressed=true],.layer-list button[aria-pressed=true]{color:var(--accent-ink);font-weight:700}
+.size-label{color:var(--muted);font-size:13px;padding:0 4px}
+.presets button{padding-inline:9px;font-size:13px}
+.custom-size{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.custom-size label{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:13px}
+.stage-shell{display:flex;flex:1 0 auto;min-width:0}
+.stage-frame{
+ display:grid;place-items:center;container-type:size;width:100%;min-height:clamp(340px,53svh,560px);
+}
+.paper{
+ position:relative;
+ width:min(100cqw,calc(100cqh * var(--paper-ratio)));
+ aspect-ratio:var(--paper-ratio);overflow:hidden;border-radius:10px;
+ box-shadow:0 0 0 1px #9b8d80;
+ background-color:#f8f9ff;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges' fill='%23e4e7f2'%3E%3Crect x='6' width='6' height='6'/%3E%3Crect y='6' width='6' height='6'/%3E%3C/svg%3E");
+ background-size:12px 12px;
+}
+.paper canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.paper canvas:active{cursor:grabbing}
+#canvasEmpty{
+ position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);min-height:44px;
+ background:var(--surface);box-shadow:var(--card-shadow);
+}
+#canvasEmpty:active{background:var(--accent);color:var(--accent-ink)}
+.layer-outline{position:absolute;border:1px dashed var(--accent-ink);pointer-events:none}
+.layer-outline.image-outline{pointer-events:auto;touch-action:none;cursor:grab}
+.layer-outline.image-outline:active{cursor:grabbing}
+.resize-handle{
+ position:absolute;z-index:1;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:0;
+ transform:translate(-50%,-50%);background:transparent;pointer-events:auto;touch-action:none;user-select:none;
+}
+.resize-handle::after{content:"";width:11px;height:11px;background:var(--surface);border:2px solid var(--accent-ink)}
+.resize-handle:active:not(:disabled){background:transparent}
+.resize-handle:focus-visible::after{box-shadow:0 0 0 3px var(--accent)}
+.resize-handle[data-resize-corner=nw]{left:0;top:0;cursor:nwse-resize}
+.resize-handle[data-resize-corner=ne]{left:100%;top:0;cursor:nesw-resize}
+.resize-handle[data-resize-corner=sw]{left:0;top:100%;cursor:nesw-resize}
+.resize-handle[data-resize-corner=se]{left:100%;top:100%;cursor:nwse-resize}
+.resize-handle[data-resize-corner=n]{left:50%;top:0;cursor:ns-resize}
+.resize-handle[data-resize-corner=e]{left:100%;top:50%;cursor:ew-resize}
+.resize-handle[data-resize-corner=s]{left:50%;top:100%;cursor:ns-resize}
+.resize-handle[data-resize-corner=w]{left:0;top:50%;cursor:ew-resize}
+.canvas-footer{min-height:27px;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+.canvas-footer output{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+#previewStatus{min-width:0;overflow-wrap:anywhere}
+.upload-result{display:flex;align-items:center;gap:8px;font-size:13px}
+.upload-result a{color:var(--accent-ink);overflow-wrap:anywhere}
+.upload-result button{margin-left:auto}
+.sidebar{display:flex;flex-direction:column}
+.layer-panel,.text-panel{padding:12px 14px}
+.panel-heading{margin-bottom:6px}
+.panel-heading h2,.text-panel h2{margin:0;font-size:16px}
+.panel-heading button{font-size:13px;min-height:34px}
+.layer-additions{display:flex;align-items:center;gap:2px}
+.layer-additions button{padding-inline:7px}
+.layer-list{display:flex;flex-direction:column;gap:3px}
+.layer-list button{
+ min-height:42px;justify-content:flex-start;text-align:left;padding:5px 3px;gap:10px;
+ min-width:0;width:100%;font-size:14px;
+}
+.layer-list .layer-icon{
+ width:30px;height:30px;border-radius:6px;flex:none;display:grid;place-items:center;
+ background:#f8f9ff;color:var(--accent-ink);font:700 17px Georgia,serif;overflow:hidden;
+}
+.layer-icon img{max-width:100%;max-height:100%;object-fit:contain}
+.layer-name{overflow:hidden;text-overflow:ellipsis}
+.layer-actions{
+ display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-top:6px;
+}
+.layer-actions button{padding:5px 3px;min-height:34px;font-size:13px}
+.text-panel{flex:1;border-top:1px solid var(--line)}
+.text-panel h2{margin-bottom:10px}
+.field{display:grid;gap:4px;min-width:0;color:var(--muted);font-size:13px}
+.field textarea,.field input[type=number],.field select,.custom-size input{
+ width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:7px 8px;
+}
+.custom-size input{width:78px}
+.field textarea{resize:vertical;min-height:52px;font-size:14px}
+.field select{min-height:36px}
+.text-fields{display:grid;gap:8px;margin-top:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.font-field{grid-column:1/-1}
+.text-fields input[type=color]{min-height:35px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px;cursor:pointer}
+.text-fields input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.text-fields input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
+@media(max-width:960px){
+ .topbar{gap:5px;padding:4px 10px;min-height:54px}
+ .topbar strong{font-size:14px}
+ .topbar nav{gap:2px}
+ .topbar nav a,.topbar #logout{font-size:13px;padding:0 7px}
+ .topbar .desktop-label{display:none}
+ .topbar .mobile-label{display:inline}
+ main{padding:8px 8px 12px}
+ .page-head h1{font-size:17px}
+ .workbench{grid-template-columns:minmax(0,1fr);gap:12px;min-height:0}
+ .canvas-panel{padding:8px}
+ .canvas-toolbar{gap:3px}
+ .tool-buttons,.presets{width:100%}
+ .tool-buttons button,.presets button{flex:1 1 0;padding-inline:5px;font-size:13px;min-height:44px}
+ .size-label{min-width:32px}
+ .stage-frame{min-height:min(118vw,490px)}
+ .canvas-footer{padding-inline:3px}
+}
+@media(max-width:370px){
+ .topbar nav a,.topbar #logout{padding-inline:4px;font-size:12px}
+ .topbar strong{font-size:13px}
+ .custom-size input{width:68px}
+}
+</style>
+</head>
+<body class="create-page">
+<header class="tool-header topbar">
+ <strong>JIWU 圖片工具</strong>
+ <nav aria-label="圖片工具">
+  <a href="./index.html" aria-label="圖片上傳"><span class="desktop-label">圖片上傳</span><span class="mobile-label">上傳</span></a>
+  <a href="./remove.html" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
+  <a href="./create.html" aria-current="page">圖片製作</a>
+  <a href="./history.html" aria-label="圖片記錄"><span class="desktop-label">圖片記錄</span><span class="mobile-label">記錄</span></a>
+ </nav>
+ <button type="button" id="logout">登出</button>
+</header>
+<section class="tool-login" id="toolLogin">
+ <form id="toolLoginForm">
+  <h1>JIWU 圖片工具</h1>
+  <p>請使用後台密碼登入</p>
+  <input id="toolPassword" type="password" autocomplete="current-password" placeholder="後台密碼" aria-label="後台密碼" required>
+  <button type="submit">登入</button>
+  <button type="button" id="reuseAdmin">沿用這台裝置的後台登入</button>
+  <p id="toolLoginError" role="alert"></p>
+ </form>
+</section>
+<main>
+ <div class="workbench">
+  <section class="panel canvas-panel" aria-labelledby="pageTitle">
+   <header class="page-head">
+    <h1 id="pageTitle">圖片製作</h1>
+    <button class="primary" id="uploadPreviewBtn" type="button" disabled>上傳圖庫</button>
+   </header>
+   <div class="canvas-toolbar">
+    <div class="tool-buttons" role="group" aria-label="圖片操作">
+     <button type="button" id="addImagesBtn">選擇圖片</button>
+     <button type="button" id="cutAllBtn" disabled>全部去背</button>
+     <button type="button" id="arrangeBtn" disabled>自動排列</button>
+    </div>
+    <div class="presets" role="group" aria-label="畫布尺寸">
+     <span class="size-label">尺寸</span>
+     <button type="button" data-preset="1080x400" aria-pressed="true">1080 × 400</button>
+     <button type="button" data-preset="1080x1350" aria-pressed="false">1080 × 1350</button>
+     <button type="button" data-preset="custom" aria-pressed="false">自訂尺寸</button>
+    </div>
+   </div>
+   <div class="custom-size" id="customSize" hidden>
+    <label>寬 <input id="canvasWidth" type="number" min="1" max="4096" value="1080"></label>
+    <span>×</span>
+    <label>高 <input id="canvasHeight" type="number" min="1" max="4096" value="400"></label>
+    <span>px</span>
+    <button type="button" id="applySize">套用</button>
+   </div>
+   <div class="stage-shell" id="stageShell">
+    <div class="stage-frame">
+     <div class="paper" id="paper" style="--paper-ratio:2.7">
+      <canvas id="previewCanvas" width="1080" height="400" tabindex="0" aria-label="圖片製作畫布"></canvas>
+      <div class="layer-outline" id="layerOutline" role="group" aria-label="圖片縮放" hidden>
+       <button type="button" class="resize-handle" data-resize-corner="nw" aria-label="從左上角等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="n" aria-label="從上方中點等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="ne" aria-label="從右上角等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="e" aria-label="從右方中點等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="se" aria-label="從右下角等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="s" aria-label="從下方中點等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="sw" aria-label="從左下角等比縮放圖片" title="拖曳等比縮放" hidden></button>
+       <button type="button" class="resize-handle" data-resize-corner="w" aria-label="從左方中點等比縮放圖片" title="拖曳等比縮放" hidden></button>
+      </div>
+      <button class="primary" id="canvasEmpty" type="button">選擇圖片</button>
+     </div>
+    </div>
+   </div>
+   <div class="canvas-footer">
+    <span id="previewStatus" role="status"></span>
+    <output id="canvasSizeReadout">1080 × 400 px · 300 DPI</output>
+   </div>
+   <div class="upload-result" id="uploadResult" hidden>
+    <a id="createdUrl" target="_blank" rel="noopener"></a>
+    <button id="copyCreatedUrl" type="button">複製網址</button>
+   </div>
+   <input id="createImages" type="file" accept="image/*" multiple hidden>
+  </section>
+  <aside class="panel sidebar" aria-label="圖層和設定">
+   <section class="layer-panel" aria-labelledby="layerTitle">
+    <header class="panel-heading">
+     <h2 id="layerTitle">圖層</h2>
+     <div class="layer-additions" role="group" aria-label="新增圖層">
+      <button id="addTextBtn" type="button">＋文字</button>
+      <button id="addBackgroundBtn" type="button">＋底色</button>
+     </div>
+    </header>
+    <div class="layer-list" id="layerList"></div>
+    <div class="layer-actions" aria-label="圖層操作">
+     <button id="forwardLayer" type="button" disabled>前移</button>
+     <button id="backLayer" type="button" disabled>後移</button>
+     <button id="removeLayer" type="button" disabled>移除</button>
+    </div>
+   </section>
+   <section class="text-panel" id="backgroundSettings" hidden>
+    <h2>底色設定</h2>
+    <div class="text-fields">
+     <label class="field font-field">顏色<input id="backgroundFill" type="color" value="#ffffff"></label>
+    </div>
+   </section>
+   <section class="text-panel" id="textSettings" hidden>
+    <h2>文字設定</h2>
+    <label class="field">文字內容<textarea id="textValue" rows="2"></textarea></label>
+    <div class="text-fields">
+     <label class="field font-field">字型<select id="textFont">
+      <option value="sans">黑體</option>
+      <option value="serif">明體</option>
+      <option value="kai">楷體</option>
+     </select></label>
+     <label class="field">字色<input id="textFill" type="color" value="#5d4a3a"></label>
+     <label class="field">外框線色<input id="textStroke" type="color" value="#fff6eb"></label>
+     <label class="field">文字大小 px<input id="textSize" type="number" min="8" max="512" value="87"></label>
+     <label class="field">外框粗細 px<input id="textStrokeWidth" type="number" min="0" max="50" value="12"></label>
+    </div>
+   </section>
+   <section class="text-panel" id="imageSettings" hidden>
+    <h2>圖片設定</h2>
+    <label class="field">寬度 px<input id="imageWidth" type="number" min="1" max="4096"></label>
+    <div class="layer-actions">
+     <button id="cutImage" type="button">去背</button>
+     <button id="restoreImage" type="button">顯示原圖</button>
+    </div>
+   </section>
+  </aside>
+ </div>
+</main>
+<script type="module" src="./image-create.js?v=20261209-overflow-controls-1"></script>
+</body>
+</html>
