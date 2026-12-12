@@ -6,7 +6,7 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261212-github-direct-1" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261212-github-m4-1" defer></script>
 <meta charset="UTF-8">
 <meta name="jiwu-release" content="20261212-manager">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -57,7 +57,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 #ji-img .ji-body{display:grid;gap:14px;padding:18px}
 #ji-img .ji-section{background:var(--ji-panel);padding:17px 18px;border-radius:16px;box-shadow:0 2px 8px #263e5706}
 #ji-img .ji-upload{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:11px 24px}
-#ji-img .ji-upload>h2{grid-column:1/-1}
+#ji-img .ji-upload>h2{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#ji-img #forgetGitHub{background:transparent;border:1px solid var(--ji-line);padding:6px 10px;min-height:34px;font-size:13px;font-weight:500;color:var(--ji-sub)}
+#ji-img #forgetGitHub:hover{color:var(--ji-danger)}
 @container jiwu (width > 475px){
  #ji-img .ji-upload .ji-drop{grid-column:1;grid-row:2;padding:6px 8px;gap:2px}
  #ji-img .ji-fields{grid-column:2;grid-row:2;grid-template-rows:36px 1fr}
@@ -243,7 +245,7 @@ body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-fami
 <section class="tool-login" id="toolLogin"><form id="toolLoginForm"><h1>JIWU 圖片工具</h1><p>請使用後台密碼登入</p><input id="toolPassword" type="password" autocomplete="current-password" placeholder="後台密碼" required><button>登入</button><button type="button" id="reuseAdmin">沿用這台裝置的後台登入</button><p id="toolLoginError" role="alert"></p></form></section>
  <main id="ji-img"><div class="ji-body">
   <section class="ji-section ji-upload" aria-label="圖片上傳">
-   <h2>圖片上傳</h2>
+   <h2>圖片上傳<button type="button" id="forgetGitHub" title="清除所有裝置共用的 GitHub 授權">清除 M4 授權</button></h2>
    <div class="ji-fields">
     <input id="name" aria-label="上傳檔名或貨號" placeholder="輸入檔名／貨號，留空自動命名">
     <div class="ji-modes" id="modeList" role="group" aria-label="上傳方式">

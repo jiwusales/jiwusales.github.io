@@ -60,8 +60,15 @@ let token=sessionStorage.getItem(KEY)||'',authenticated=false,busy=false;
 const login=document.getElementById('toolLogin'),error=document.getElementById('toolLoginError');
 function lock(message=''){authenticated=false;token='';sessionStorage.removeItem(KEY);document.body.classList.remove('tools-authenticated');document.documentElement.classList.remove('tools-restoring');error.textContent=message;}
 async function admin(action,params={}){
- const res=await fetch(AUTH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(25000)});
- const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'登入服務暫時無法使用');return data;
+ const uploading=action==='githubImageUpload';
+ const res=await fetch(AUTH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(uploading?90000:25000)});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok||!data?.ok){
+  const message=data?.error||(uploading?'M4 暫時無法上傳圖片，請稍後重試。':'登入服務暫時無法使用');
+  if(params.token===token&&message==='登入已失效，請重新登入')lock(message);
+  throw Object.assign(Error(message),{code:data?.code,status:res.status,retryAfter:data?.retryAfter??res.headers.get('Retry-After'),retryAt:data?.retryAt});
+ }
+ return data;
 }
 // Only authenticated reads can use the public repository. Never forward request headers or search terms.
 const rawImages='https://raw.githubusercontent.com/jiwusales/imgh/main/';
@@ -140,17 +147,17 @@ async function readImageData(path,body){
  return result;
 }
 
-// A direct upload can be started by the LAN editor or by the HTTPS image tools.
-// The opener only gets image paths and receipts. No GitHub token crosses this channel.
+// KidM4 uploads the images. The HTTPS setup window only returns an encrypted credential.
 const launchGitHubImages=(()=>{
  const origin='https://jiwusales.github.io',raw='https://raw.githubusercontent.com/jiwusales/imgh/main/';
- const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
- let popup,port,active=false;
- function forget(){port?.close();port=null;popup=null;}
- function shutdown(){try{port?.postMessage({kind:'disconnect'});}catch{}forget();}
+ const sessionToken=()=>authenticated?token:'';
+ const upload=params=>admin('githubImageUpload',{token,...params});
+ const chunkSize=7*1024*1024;
+ let active=false,cancelSetup,epoch=0,retryAt=0;
+ function shutdown(){epoch++;cancelSetup?.();}
  window.addEventListener('pagehide',shutdown);
  document.getElementById('logout')?.addEventListener('click',shutdown);
- async function openWindow(url){
+ function openWindow(url){
   const show=()=>window.open(url,'_blank','popup,width=490,height=660,resizable,scrollbars');
   const opened=show();
   if(opened)return opened;
@@ -158,39 +165,52 @@ const launchGitHubImages=(()=>{
    const box=document.createElement('dialog');
    box.style.cssText='border:none;border-radius:16px;max-width:min(360px,88vw);padding:24px;color:#453c34';
    const title=document.createElement('p');
-   title.textContent='請開啟 GitHub 上傳視窗，將圖片存入 jiwusales/imgh。';
+   title.textContent='M4 需要 GitHub 授權才能上傳圖片。設定一次後，其他已登入的裝置也能使用。';
    const ok=document.createElement('button'),cancel=document.createElement('button');
-   ok.type=cancel.type='button';ok.textContent='開啟 GitHub 上傳';cancel.textContent='取消';
+   ok.type=cancel.type='button';ok.textContent='設定 GitHub 授權';cancel.textContent='取消';
    for(const b of [ok,cancel])b.style.cssText='cursor:pointer;padding:10px 16px;border:0;border-radius:10px;margin:6px;font:inherit';
    ok.style.background='#53697f';ok.style.color='#fff';
-   const stop=()=>{box.close();box.remove();reject(Error('已取消上傳，請保留圖片。'));};
-   ok.onclick=()=>{const w=show();if(!w){title.textContent='請允許這個網站開啟彈出式視窗，再按一次。';return;}box.close();box.remove();resolve(w);};
-   cancel.onclick=stop;box.oncancel=stop;box.append(title,ok,cancel);document.body.append(box);box.showModal();
+   const clean=()=>{cancelSetup=null;box.close();box.remove();};
+   cancelSetup=()=>{clean();reject(Error('已取消授權，請保留圖片。'));};
+   ok.onclick=()=>{const w=show();if(!w){title.textContent='請允許這個網站開啟彈出式視窗，再按一次。';return;}clean();resolve(w);};
+   cancel.onclick=box.oncancel=cancelSetup;box.append(title,ok,cancel);document.body.append(box);box.showModal();
   });
  }
- async function connect(){
-  if(port&&popup&&!popup.closed)return;
-  forget();
-  const id=random();
+ async function setup(){
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   const url=new URL('/amnbk/cutout/github-upload.html',origin);
-  url.searchParams.set('v','20261212-github-direct-1');
+  url.searchParams.set('v','20261212-github-m4-1');
   url.hash=new URLSearchParams({id,source:location.origin}).toString();
-  popup=await openWindow(url.href);
-  return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>fail('GitHub 上傳視窗未回應，請重試。'),30000);
-   const closed=setInterval(()=>{if(!popup||popup.closed)fail('已關閉上傳視窗。');},500);
-   function clean(){clearTimeout(timer);clearInterval(closed);window.removeEventListener('message',listen);}
-   function fail(msg){clean();forget();reject(Error(msg));}
-   function listen(event){
-    if(event.origin!==origin||event.source!==popup||event.data?.kind!=='jiwu-gh-ready'||event.data.id!==id)return;
-    clean();
-    const channel=new MessageChannel();
-    port=channel.port1;
-    try{popup.postMessage({kind:'jiwu-gh-connect',id},origin,[channel.port2]);resolve();}
-    catch{fail('無法連接 GitHub 上傳視窗。');}
-   }
-   window.addEventListener('message',listen);
-  });
+  const popup=await openWindow(url.href);
+  let port,watch,timer,listen;
+  try{
+   return await new Promise((resolve,reject)=>{
+    cancelSetup=()=>reject(Error('已取消 GitHub 授權，請保留圖片。'));
+    timer=setTimeout(()=>reject(Error('GitHub 授權視窗未回應，請重試。')),30000);
+    watch=setInterval(()=>{if(popup.closed)reject(Error('授權視窗已關閉，請重新上傳。'));},500);
+    listen=event=>{
+     if(port||event.origin!==origin||event.source!==popup||event.data?.kind!=='jiwu-gh-ready'||event.data.id!==id)return;
+     clearTimeout(timer);
+     timer=setTimeout(()=>reject(Error('等候 GitHub 授權逾時，請重新上傳。')),20*60*1000);
+     const channel=new MessageChannel();
+     port=channel.port1;
+     port.onmessage=({data})=>{
+      if(data?.kind==='cancel'){cancelSetup?.();return;}
+      if(data?.kind!=='sealed'||typeof data.sealed!=='string'||!/^[A-Za-z0-9+/]{512}$/.test(data.sealed)){
+       reject(Error('GitHub 授權資料無效，請重試。'));return;
+      }
+      resolve(data.sealed);
+     };
+     try{popup.postMessage({kind:'jiwu-gh-connect',id},origin,[channel.port2]);}
+     catch{reject(Error('無法連接 GitHub 授權視窗。'));}
+    };
+    window.addEventListener('message',listen);
+   });
+  }finally{
+   cancelSetup=null;clearTimeout(timer);clearInterval(watch);
+   window.removeEventListener('message',listen);port?.close();
+   try{popup.close();}catch{}
+  }
  }
  function valid(result,options){
   if(!result||typeof result.path!=='string'||!/^[0-9a-f]{40}$/.test(result.sha))return false;
@@ -203,40 +223,67 @@ const launchGitHubImages=(()=>{
  async function send(dataUrls,options={}){
   if(active)throw Error('正在上傳，請稍候。');
   if(!Array.isArray(dataUrls)||!dataUrls.length||dataUrls.length>40)throw Error('請選 1 至 40 張圖片。');
-  if((options.path!=null||options.sha!=null)&&dataUrls.length!==1)throw Error('一次只能覆蓋一張圖片。');
+  if(dataUrls.some(value=>typeof value!=='string'||value.length>2*chunkSize||!/^data:image\/(?:png|jpe?g|webp);base64,/i.test(value)))throw Error('請選擇 10 MB 以內的 PNG、JPEG 或 WebP 圖片。');
+  const session=sessionToken(),run=epoch;
+  function check(){
+   if(run!==epoch||!session||session!==sessionToken())throw Error('登入狀態已改變，請重新上傳。');
+   if(retryAt>Date.now())throw Error('GitHub 暫停上傳，請在 '+Math.ceil((retryAt-Date.now())/1000)+' 秒後重試。');
+  }
+  check();
+  const replace=options.path!=null||options.sha!=null;
+  if(replace){
+   if(dataUrls.length!==1)throw Error('一次只能覆蓋一張圖片。');
+   if(!options.path||!/^[0-9a-f]{40}$/i.test(options.sha))throw Error('覆蓋圖片資料不正確，請重新查詢。');
+   if(!confirm('確認覆蓋 GitHub 圖庫中的 '+options.path+'？'))throw Error('已取消覆蓋。');
+  }
+  const urls=Array(dataUrls.length).fill('');
+  urls.details=Array(dataUrls.length).fill(null);urls.error='';
   active=true;
+  let prompted=false,warned=false;
   try{
-   await connect();
-   const bridge=port,w=popup,job=random(),urls=Array(dataUrls.length).fill('');
-   urls.details=Array(dataUrls.length).fill(null);
-   return await new Promise((resolve,reject)=>{
-    let ended=false;
-    const done=(error='',drop=false)=>{
-     if(ended)return;
-     ended=true;clearInterval(watch);clearTimeout(expiry);bridge.onmessage=null;
-     if(drop)forget();
-     urls.error=error;
-     if(error&&!urls.some(Boolean))reject(Error(error));else resolve(urls);
-    };
-    const expiry=setTimeout(()=>done('上傳等候逾時，未完成的圖片可重試。',true),20*60*1000);
-    const watch=setInterval(()=>{if(w.closed||bridge!==port)done('上傳視窗已關閉，請保留未完成的圖片。',true);},500);
-    bridge.onmessage=e=>{
-     const m=e.data;
-     if(!m||m.job!==job)return;
-     if(m.kind==='saved'){
-      if(!Number.isInteger(m.i)||m.i<0||m.i>=urls.length||urls[m.i]||!valid(m.result,options)){
-       done('GitHub 回傳的圖片網址無效。',true);return;
-      }
-      urls[m.i]=m.result.url;urls.details[m.i]=m.result;
-      try{options.onSaved?.(m.i,m.result);}catch{}
-     }else if(m.kind==='done'){
-      done(typeof m.error==='string'&&m.error?m.error.slice(0,180):urls.includes('')?'部分圖片尚未上傳。':'');
-     }else if(m.kind==='focus'){try{w.focus();}catch{}}
-    };
-    try{bridge.postMessage({kind:'upload',job,dataUrls,options:{path:options.path,sha:options.sha,stamps:options.stamps}});}
-    catch{done('無法傳送圖片，請重試。',true);}
-   });
+   for(let i=0;i<dataUrls.length;i++){
+    const dataUrl=dataUrls[i];
+    const stamp=options.stamps?.[i]||new Date(Date.now()+8*3600000).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
+    async function save(sealed){
+     check();
+     const params={stamp};
+     if(replace){params.path=options.path;params.sha=options.sha;}
+     if(sealed)params.sealed=sealed;
+     if(dataUrl.length>chunkSize){
+      const first=await upload({part:'start',dataUrl:dataUrl.slice(0,chunkSize)});
+      check();
+      if(!first?.ok||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(first.uploadId))throw Error('M4 未確認第一段圖片，請重試。');
+      params.part='end';params.uploadId=first.uploadId;
+      params.dataUrl=dataUrl.slice(chunkSize);
+     }else params.dataUrl=dataUrl;
+     const reply=await upload(params);
+     check();
+     if(!reply?.ok||!valid(reply.result,options))throw Error('GitHub 回傳的圖片網址無效。');
+     if(reply.warning&&!warned){
+      warned=true;
+      window.alert('圖片已上傳，但 M4 未能保存授權。');
+     }
+     return reply.result;
+    }
+    let saved;
+    try{saved=await save();}
+    catch(error){
+     if(error?.code!=='GITHUB_SETUP'||prompted)throw error;
+     check();prompted=true;
+     saved=await save(await setup());
+    }
+    urls[i]=saved.url;urls.details[i]=saved;
+    try{options.onSaved?.(i,saved);}catch{}
+    if(i<dataUrls.length-1)await new Promise(resolve=>setTimeout(resolve,1100));
+   }
+  }catch(error){
+   const seconds=Number(error?.retryAfter);
+   if(Number.isFinite(seconds)&&seconds>0)retryAt=Date.now()+seconds*1000;
+   if(Number.isFinite(error?.retryAt))retryAt=Math.max(retryAt,error.retryAt);
+   if(!urls.some(Boolean))throw error;
+   urls.error=String(error?.message||'部分圖片尚未上傳。').slice(0,180);
   }finally{active=false;}
+  return urls;
  }
  send.disconnect=shutdown;
  return send;
@@ -270,6 +317,20 @@ async function request(path,body){
 function unlock(){document.documentElement.classList.remove('tools-restoring');authenticated=true;document.body.classList.add('tools-authenticated');window.dispatchEvent(new Event('tools-ready'));}
 window.jiwuTools={request,get authenticated(){return authenticated},get busy(){return busy}};
 document.querySelectorAll('.tool-header a').forEach(a=>{if(new URL(a.href).pathname===location.pathname||(location.pathname.endsWith('/')&&a.pathname.endsWith('/index.html')))a.setAttribute('aria-current','page');});
+const forgetGitHub=document.getElementById('forgetGitHub');
+if(forgetGitHub)forgetGitHub.onclick=async()=>{
+ if(!authenticated)return;
+ const status=document.getElementById('status');
+ if(busy){status.textContent='正在上傳圖片，請稍後再試。';return;}
+ if(!confirm('確認清除 M4 上的 GitHub 授權？這會影響所有裝置。下次上傳需重新授權，已上傳的圖片會保留。'))return;
+ busy=true;forgetGitHub.disabled=true;
+ status.textContent='正在清除 M4 授權…';
+ try{
+  await admin('githubImageForget',{token});
+  status.textContent='已清除 M4 授權，下次上傳時可重新設定。';
+ }catch(e){status.textContent=e.message||'未能清除 M4 授權。';}
+ finally{busy=false;forgetGitHub.disabled=false;}
+};
 document.getElementById('logout').onclick=()=>lock();
 document.getElementById('reuseAdmin').onclick=async()=>{
  const saved=localStorage.getItem('jiwu_supabase_test_admin_auth_token_trusted')||sessionStorage.getItem('jiwu_supabase_test_admin_auth_token');
