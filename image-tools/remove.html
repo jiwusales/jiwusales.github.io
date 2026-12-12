@@ -1458,7 +1458,8 @@ function drawBetween(a,b){
 function featherAmount(){
  return Math.max(0,Math.min(20,Number($('featherPx').value)||0))*editScale();
 }
-function featherMask(mask){
+function featherMask(mask,protect=null){
+ const blurSource=protect||mask;
  const px=featherAmount();
  if(!px)return mask;
  const out=document.createElement('canvas');out.width=mask.width;out.height=mask.height;
@@ -1468,7 +1469,7 @@ function featherMask(mask){
   // 先留透明外框再模糊，避免畫布邊界延伸成不透明。
   const padded=document.createElement('canvas');
   padded.width=mask.width+pad*2;padded.height=mask.height+pad*2;
-  padded.getContext('2d').drawImage(mask,pad,pad);
+  padded.getContext('2d').drawImage(blurSource,pad,pad);
   c.filter='blur('+px+'px)';
   c.drawImage(padded,-pad,-pad);
  }else{
@@ -1477,14 +1478,16 @@ function featherMask(mask){
   c.shadowColor='#000';
   c.shadowBlur=px*2;
   c.shadowOffsetX=offset;
-  c.drawImage(mask,-offset,0);
+  c.drawImage(blurSource,-offset,0);
  }
  c.restore();
- c.globalCompositeOperation='destination-in';c.drawImage(mask,0,0);
+ // For background removal, feather only against the visible object. Empty
+ // canvas and pixels outside the source cannot create another outline.
+ c.globalCompositeOperation=protect?'source-out':'destination-in';c.drawImage(mask,0,0);
  return out;
 }
-function applyRepairMask(mask,x,y){
- const soft=featherMask(mask);
+function applyRepairMask(mask,x,y,protect=null){
+ const soft=featherMask(mask,protect);
  if(mode==='erase'){
   ctx.save();ctx.globalCompositeOperation='destination-out';ctx.drawImage(soft,x,y);ctx.restore();
  }else{
@@ -1529,6 +1532,24 @@ function magicWand(p){
  const dst=softened?null:ctx.getImageData(0,0,w,h);
  const start=sy*w+sx,si=start*4;
  const r0=src.data[si],g0=src.data[si+1],b0=src.data[si+2],a0=src.data[si+3];
+ // Resolve the actual image rectangle, including non-square images that
+ // setupEditor has centred on a larger transparent canvas.
+ const rw=originalSource.naturalWidth,rh=originalSource.naturalHeight;
+ const x0=Math.floor((w-rw)/2),y0=Math.floor((h-rh)/2);
+ const x1=x0+rw-1,y1=y0+rh-1;
+ const onRim=(x,y)=>((x===x0||x===x1)&&y>=y0&&y<=y1)||
+                     ((y===y0||y===y1)&&x>=x0&&x<=x1);
+ const eraseBackground=mode==='erase'&&a0>=192;
+ // A click on the partially transparent rim should still select the
+ // adjoining solid background. Keep the original RGB threshold everywhere.
+ let referenceAlpha=a0;
+ if(eraseBackground&&a0<255&&rw>2&&rh>2&&onRim(sx,sy)){
+  const inset=4*(Math.max(y0+1,Math.min(y1-1,sy))*w+Math.max(x0+1,Math.min(x1-1,sx)));
+  const rgba=src.data;
+  if(Math.max(Math.abs(rgba[inset]-r0),Math.abs(rgba[inset+1]-g0),Math.abs(rgba[inset+2]-b0))<=tolerance){
+   referenceAlpha=Math.max(a0,rgba[inset+3]);
+  }
+ }
  const seen=new Uint8Array(w*h),stack=new Int32Array(w*h);
  let top=0,left=sx,right=sx,topEdge=sy,bottom=sy;
  stack[top++]=start;seen[start]=1;
@@ -1538,10 +1559,11 @@ function magicWand(p){
  while(top){
   const pos=stack[--top],i=pos*4;
   const r=src.data[i],g=src.data[i+1],b=src.data[i+2],a=src.data[i+3];
-  const diff=Math.max(Math.abs(r-r0),Math.abs(g-g0),Math.abs(b-b0),Math.abs(a-a0));
-  if(diff>tolerance)continue;
-
   const x=pos%w,y=(pos/w)|0;
+  if(Math.max(Math.abs(r-r0),Math.abs(g-g0),Math.abs(b-b0))>tolerance)continue;
+  // The thumbnail encoder may lower alpha on its outermost pixel row or
+  // column (e.g. 233 vs 255). Never cross a transparent gap or expand RGB.
+  if(Math.abs(a-referenceAlpha)>tolerance&&!(eraseBackground&&a>0&&a<referenceAlpha&&onRim(x,y)))continue;
   if(softened){
    seen[pos]=2;
    left=Math.min(left,x);right=Math.max(right,x);
@@ -1565,6 +1587,13 @@ function magicWand(p){
   ctx.putImageData(dst,0,0);
   return;
  }
+ // Include nearby object pixels when computing the inside feather.
+ const erasing=mode==='erase';
+ if(erasing){
+  const margin=Math.ceil(featherAmount()*3);
+  left=Math.max(0,left-margin);right=Math.min(w-1,right+margin);
+  topEdge=Math.max(0,topEdge-margin);bottom=Math.min(h-1,bottom+margin);
+ }
  const mask=document.createElement('canvas');
  mask.width=right-left+1;
  mask.height=bottom-topEdge+1;
@@ -1576,7 +1605,19 @@ function magicWand(p){
   }
  }
  maskContext.putImageData(pixels,0,0);
- applyRepairMask(mask,left,topEdge);
+ let protect=null;
+ if(erasing){
+  protect=document.createElement('canvas');
+  protect.width=mask.width;protect.height=mask.height;
+  for(let y=0;y<mask.height;y++){
+   for(let x=0;x<mask.width;x++){
+    const pos=(y+topEdge)*w+x+left;
+    pixels.data[(y*mask.width+x)*4+3]=seen[pos]===2?0:src.data[pos*4+3];
+   }
+  }
+  protect.getContext('2d').putImageData(pixels,0,0);
+ }
+ applyRepairMask(mask,left,topEdge,protect);
 }
 
 /* 歷史 */
