@@ -6,25 +6,14 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261024-2" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261212-public-1" defer></script>
 <meta charset="UTF-8">
-<meta name="jiwu-release" content="20261117-crop-original-resolution">
+<meta name="jiwu-release" content="20261212-manager">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GitHub 圖床</title>
+<title>圖片管理｜JIWU</title>
 <style>
 *{box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f5;margin:0;padding:30px;color:#333}
-.box{max-width:650px;margin:auto;background:#fff;padding:25px;border-radius:18px;box-shadow:0 3px 15px #0001}
-h2{margin-top:0}
-input{width:100%;padding:13px;margin-bottom:15px;border:1px solid #ccc;border-radius:10px;font-size:16px}
-.mode-title{margin:0 0 9px;font-size:15px;font-weight:700}
-.mode-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px}
-.mode-list button{margin:0;background:#eee;color:#333}
-.mode-list button.active{background:#333;color:#fff}
-.drop{height:300px;border:2px dashed #bbb;border-radius:15px;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;overflow:hidden}
-.drop.disabled{opacity:.55;cursor:not-allowed}
-.drop img{max-width:100%;max-height:100%;object-fit:contain}
-.status{text-align:center;margin-top:15px;min-height:24px}
 .result{display:none;margin-top:15px}
 .url{padding:12px;background:#f3f3f3;border-radius:10px;word-break:break-all}
 button{width:100%;padding:13px;margin-top:10px;border:0;border-radius:10px;background:#333;color:white;font-size:16px;cursor:pointer}
@@ -51,29 +40,266 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .crop-stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .crop-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:4px}
 .crop-actions .secondary{background:#e7e7e7;color:#333}
-@media(max-width:560px){body{padding:12px}.box{padding:18px}.drop{height:260px}.crop-dialog{padding:14px}.crop-actions{grid-template-columns:1fr}.palette{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:560px){body{padding:12px}.crop-dialog{padding:14px}.crop-actions{grid-template-columns:1fr}.palette{grid-template-columns:repeat(5,minmax(0,1fr))}}
+#ji-img{--ji-main:#53697f;--ji-ink:#28343f;--ji-sub:#627182;--ji-line:#dce2e8;--ji-faint:#edf0f4;--ji-panel:#fff;--ji-back:#f5f6f8;--ji-soft:#f7f9fb;--ji-danger:#b7464e;container:jiwu/inline-size;position:relative;width:100%;color:var(--ji-ink);background:var(--ji-back);font:14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;text-align:left;isolation:isolate}
+#ji-img *{box-sizing:border-box;min-width:0}
+#ji-img [hidden]{display:none!important}
+#ji-img button,#ji-img input,#ji-img select{appearance:auto;font:inherit;color:inherit;background:var(--ji-panel);margin:0;padding:0;box-shadow:none;min-height:0;max-width:100%}
+#ji-img button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;width:auto;border-radius:8px;background:var(--ji-faint);padding:8px 12px;font-weight:500;white-space:nowrap;transition:background .15s,box-shadow .15s}
+#ji-img button:hover{box-shadow:inset 0 0 0 100px #6b87a119}
+#ji-img button:active{box-shadow:inset 0 0 0 100px #122c4521}
+#ji-img button.ji-main,#ji-img button[aria-pressed=true],#ji-img button[aria-current=page]{background:var(--ji-main);color:white}
+#ji-img input,#ji-img select{border:1px solid #ccd3da;border-radius:9px;padding:0 10px;height:36px;width:100%;font-size:13px}
+#ji-img input::placeholder{color:var(--ji-sub);opacity:.9}
+#ji-img svg{width:16px;height:16px;flex:none}
+#ji-img h2,#ji-img h3,#ji-img p{font:inherit;color:inherit;margin:0}
+#ji-img h2,#ji-img h3{font-size:17px;font-weight:650;letter-spacing:.025em;line-height:1.35}
+#ji-img .ji-body{display:grid;gap:14px;padding:18px}
+#ji-img .ji-section{background:var(--ji-panel);padding:17px 18px;border-radius:16px;box-shadow:0 2px 8px #263e5706}
+#ji-img .ji-upload{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:11px 24px}
+#ji-img .ji-upload>h2{grid-column:1/-1}
+@container jiwu (width > 475px){
+ #ji-img .ji-upload .ji-drop{grid-column:1;grid-row:2;padding:6px 8px;gap:2px}
+ #ji-img .ji-fields{grid-column:2;grid-row:2;grid-template-rows:36px 1fr}
+}
+#ji-img .ji-fields{display:grid;gap:10px}
+#ji-img .ji-modes{display:grid;gap:7px;grid-template-columns:1fr 1fr}
+#ji-img .ji-modes button{font-size:13px;min-height:35px}
+#ji-img .ji-drop{display:flex;flex-direction:column;gap:4px;border-radius:12px;border:1.5px dashed #a7b7c6;background:var(--ji-soft);padding:14px 8px;width:100%;color:var(--ji-ink);font-weight:600;white-space:normal}
+#ji-img .ji-drop svg{color:#57718b;width:30px;height:30px;margin-bottom:3px;stroke-width:1.6}
+#ji-img .ji-drop #hint span{font-size:12px;color:var(--ji-sub);font-weight:400}
+#ji-img .ji-drop.ji-over{background:var(--ji-faint);border-color:var(--ji-main)}
+#ji-img .ji-toolbar{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 132px 130px 152px 94px;grid-template-areas:"heading date days folder query";gap:8px;margin:0 0 15px}
+#ji-img .ji-heading{grid-area:heading;display:flex;gap:9px;align-items:baseline;white-space:nowrap}
+#ji-img .ji-heading output{font-size:12px;color:var(--ji-sub)}
+#ji-img .ji-date{grid-area:date;position:relative;display:flex;align-items:center}
+#ji-img .ji-date>span{position:absolute;left:10px;color:var(--ji-sub);font-size:12px;pointer-events:none}
+#ji-img .ji-date input{padding:0 4px 0 45px;width:100%;font-size:14px;height:34px;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#ji-img .ji-date input::placeholder{font-size:11px;letter-spacing:0}
+#ji-img .ji-date input[aria-invalid=true]{border-color:var(--ji-danger)}
+#ji-img #ji-error{grid-column:1/-1;text-align:right;font-size:12px;color:var(--ji-danger)}
+#ji-img .ji-days{grid-area:days;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ji-img .ji-days button{font-size:13px;height:34px;padding:0}
+#ji-img .ji-filters{display:contents}
+#ji-img .ji-folder{grid-area:folder;display:flex;align-items:center;position:relative}
+#ji-img .ji-folder svg{position:absolute;right:9px;pointer-events:none;width:14px;color:var(--ji-sub)}
+#ji-img #ji-dir{appearance:none;padding-right:26px}
+#ji-img #ji-query{grid-area:query}
+#ji-img .ji-filters select,#ji-img .ji-filters button{height:34px;font-size:13px}
+#ji-img .ji-filters button{padding:0}
+#ji-img .ji-gallery{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 9px}
+#ji-img .ji-entry{padding:5px;container-type:inline-size;border:1px solid var(--ji-line);border-radius:10px;display:flex;flex-direction:column;background:var(--ji-panel)}
+#ji-img .ji-shot{width:100%;aspect-ratio:1;display:flex;position:relative;align-items:center;justify-content:center;padding:0;overflow:hidden;background:white;border-radius:6px}
+#ji-img .ji-shot img{width:100%;height:100%;display:block;object-fit:contain}
+#ji-img .ji-shot:hover img{filter:brightness(.96)}
+#ji-img .ji-entry strong{font-size:12px;font-weight:550;color:var(--ji-ink);line-height:1.4;margin:6px 1px 1px;white-space:normal;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#ji-img .ji-entry time{overflow:hidden;text-overflow:ellipsis;display:block;font:11px/1.4 -apple-system,sans-serif;font-variant-numeric:tabular-nums;color:var(--ji-sub);margin:0 1px 7px;white-space:nowrap}
+#ji-img .ji-actions{display:grid;grid-template-columns:1fr 1fr 22px;gap:3px;margin-top:auto}
+#ji-img .ji-actions button{height:27px;font-size:11px;line-height:1.1;padding:0;border-radius:6px}
+#ji-img .ji-actions button:last-child{background:transparent;color:var(--ji-danger)}
+#ji-img .ji-actions svg{width:14px;height:14px}
+#ji-img .ji-actions button:last-child:not(:has(svg))::after{content:'×';font-size:17px}
+#ji-img .ji-note{font-size:13px;color:var(--ji-sub);text-align:center;padding:36px 0}
+@container jiwu (max-width:947px){
+ #ji-img .ji-gallery{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #ji-img .ji-upload{column-gap:14px}
+}
+@container jiwu (max-width:765px){
+ #ji-img .ji-toolbar{grid-template-columns:1fr 1fr 1.25fr .75fr;grid-template-areas:"heading heading heading heading" "date days folder query";row-gap:11px}
+ #ji-img #ji-error{text-align:left}
+ #ji-img .ji-section{padding:14px 12px;border-radius:13px}
+ #ji-img .ji-body{padding:12px;gap:12px}
+ #ji-img .ji-gallery{gap:9px 6px}
+ #ji-img .ji-actions{grid-template-columns:1fr 1fr 18px;gap:2px}
+ #ji-img .ji-entry{padding:4px}
+}
+@container jiwu (max-width:650px){
+ #ji-img .ji-gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #ji-img .ji-fields{gap:8px}
+ #ji-img .ji-toolbar,#ji-img .ji-days{column-gap:6px}
+ #ji-img .ji-date>span{left:7px}
+ #ji-img .ji-date input{padding-inline:36px 2px;letter-spacing:.02em;font-size:13px}
+ #ji-img .ji-drop{font-size:13px}
+ #ji-img .ji-drop #hint span{font-size:11px}
+ #ji-img .ji-toolbar{margin-bottom:10px}
+ #ji-img .ji-body{padding:10px 9px 9px;gap:10px}
+}
+@container jiwu (max-width:520px){
+ #ji-img .ji-toolbar{grid-template-columns:1fr 1fr 1.15fr .51fr;gap:9px 4px}
+ #ji-img .ji-days{gap:4px}
+ #ji-img .ji-days button,#ji-img .ji-filters select,#ji-img .ji-filters button{font-size:12px}
+ #ji-img #ji-dir{padding:0 15px 0 5px}
+ #ji-img .ji-folder svg{right:3px;width:12px}
+ #ji-img #ji-query svg{display:none}
+ #ji-img .ji-date>span{left:5px}
+ #ji-img .ji-date input{padding-inline:32px 1px;letter-spacing:0}
+}
+@container jiwu (max-width:475px){
+ #ji-img .ji-upload{grid-template-columns:minmax(0,1fr);gap:8px}
+ #ji-img .ji-section{padding:12px 10px}
+ #ji-img .ji-drop{margin-top:2px;min-height:81px;gap:3px;display:grid;grid-template-columns:auto auto;align-content:center;column-gap:10px;padding:8px 4px}
+ #ji-img .ji-drop svg{grid-row:span 2;margin:0}
+ #ji-img .ji-entry strong{font-size:11px}
+ #ji-img h2{font-size:16px}
+ #ji-img .ji-actions{grid-template-columns:1fr 1fr 17px}
+}
+@container jiwu (max-width:387px){
+ #ji-img .ji-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container jiwu (max-width:363px){
+ #ji-img .ji-toolbar{grid-template-columns:minmax(52px,1fr) 1.35fr minmax(96px,1.55fr) .65fr;column-gap:3px}
+ #ji-img .ji-days{gap:3px}
+ #ji-img .ji-date>span{display:none}
+ #ji-img .ji-date input{padding:0 1px;text-align:center}
+ #ji-img .ji-date:has(input:placeholder-shown)>span{display:block;left:0;right:0;text-align:center}
+ #ji-img .ji-date input::placeholder{color:transparent}
+}
+@container jiwu (max-width:335px){
+ #ji-img .ji-toolbar{grid-template-columns:minmax(51px,1fr) 1.4fr minmax(85px,1.6fr) .67fr}
+ #ji-img .ji-days button,#ji-img .ji-filters select,#ji-img .ji-filters button{font-size:11px}
+ #ji-img .ji-date input{font-size:12px}
+ #ji-img #ji-dir{padding-inline:3px 12px}
+ #ji-img .ji-folder svg{width:10px;right:2px}
+}
+@container jiwu (max-width:315px){
+ #ji-img .ji-toolbar{grid-template-columns:minmax(49px,1fr) 1.35fr minmax(85px,1.65fr) .66fr;column-gap:2px}
+ #ji-img .ji-body{padding-inline:6px}
+ #ji-img .ji-section{padding-inline:7px}
+}
+@media (pointer:coarse){
+ #ji-img .ji-toolbar :is(input,select,button){height:44px}
+}
+body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-family:-apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
+.manage .tool-header{position:sticky;inset:0 0 auto;height:auto;min-height:58px;display:flex;justify-content:flex-start;align-items:center;gap:12px;padding:6px clamp(12px,2vw,28px);white-space:nowrap;box-shadow:0 1px 7px #29201a0a}
+.manage .tool-header strong{margin:0}
+.manage .tool-header nav{position:static;display:flex;flex-flow:row nowrap;gap:4px;margin:0;align-items:center}
+.manage .tool-header nav a,.manage .tool-header #logout{display:flex;align-items:center;width:auto;height:auto;min-height:44px;background:transparent;color:#6f6f6f;border:1px solid transparent;font-size:14px;line-height:1.4;padding:0 13px}
+.manage .tool-header #logout{margin-left:auto}
+.manage .tool-header a[aria-current]{color:#5d4a3a;font-weight:700}
+.manage .tool-header .desktop-label{display:inline}
+.manage .tool-header .mobile-label{display:none}
+#ji-img button{cursor:pointer}
+#ji-img .ji-body{max-width:1600px;margin:auto}
+#ji-img #hint{display:contents}
+#ji-img .ji-drop b{font-weight:600}
+#ji-img #preview{width:100%;height:80px;object-fit:contain}
+#ji-img .ji-upload :is(.colors,.result,.status){grid-column:1/-1;margin:0}
+#ji-img .status:empty{display:none}
+#ji-img .result{text-align:center}
+#ji-img .result button{margin-top:8px}
+#ji-img .colors h3{margin:0 0 8px}
+#ji-img .palette{grid-template-columns:repeat(5,minmax(0,1fr))}
+#ji-img .hex{font-size:clamp(10px,2.8vw,13px);letter-spacing:-.03em}
+#ji-img .pager{display:flex;align-items:center;justify-content:center;gap:16px;margin:18px 0 0}
+#ji-img .ji-actions button{white-space:nowrap}
+#ji-img #notice:not(:empty){padding:8px 0}
+#ji-img .ji-modes button{min-height:35px}
+#ji-img :focus-visible{outline:2px solid #53697f;outline-offset:1px}
+@media(max-width:960px){
+ .manage .tool-header{min-height:54px;gap:5px;padding:4px 10px}
+ .manage .tool-header strong{font-size:14px}
+ .manage .tool-header nav{gap:2px}
+ .manage .tool-header nav a,.manage .tool-header #logout{font-size:13px;padding:0 7px}
+}
+@media(max-width:387px){
+ .manage .tool-header{padding-inline:8px;gap:3px}
+ .manage .tool-header strong{font-size:13px}
+ .manage .tool-header nav a,.manage .tool-header #logout{min-width:0;padding-inline:4px;font-size:12px}
+}
+@media(max-width:335px){
+ .manage .tool-header{padding-inline:6px;gap:2px}
+ .manage .tool-header nav{gap:0}
+ .manage .tool-header nav a,.manage .tool-header #logout{padding-inline:3px}
+}
+@media(max-width:315px){
+ .manage .tool-header .desktop-label{display:none}
+ .manage .tool-header .mobile-label{display:inline}
+}
+@media(pointer:coarse){
+ #ji-img .ji-actions button{height:35px}
+ #ji-img #name{font-size:16px;height:40px}
+}
+
+#filters{scroll-margin-top:76px}
+@container (max-width:125px){
+ #ji-img .ji-entry strong{font-size:11px;letter-spacing:-.015em}
+ #ji-img .ji-entry time{font-variant-numeric:normal}
+}
+#ji-img .ji-entry .ji-shot{flex:none}
+#ji-img .ji-entry .ji-shot img{position:absolute;inset:0}
+
 </style>
 </head>
-<body>
-<header class="tool-header sidebar-nav"><strong>JIWU 圖片工具</strong><nav aria-label="圖片工具"><a href="./index.html" aria-label="圖片上傳"><span class="desktop-label">圖片<br>上傳</span><span class="mobile-label">上傳</span></a><a href="./remove.html" aria-label="圖片去背"><span class="desktop-label">圖片<br>去背</span><span class="mobile-label">去背</span></a><a href="./create.html" aria-label="圖片製作"><span class="desktop-label">圖片<br>製作</span><span class="mobile-label">圖片製作</span></a><a href="./history.html" aria-label="圖片記錄"><span class="desktop-label">圖片<br>記錄</span><span class="mobile-label">記錄</span></a></nav><button type="button" id="logout">登出</button></header>
+<body class="manage">
+<header class="tool-header">
+ <strong>JIWU 圖片工具</strong>
+ <nav aria-label="圖片工具">
+  <a href="./index.html" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
+  <a href="./remove.html" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
+  <a href="./create.html">圖片製作</a>
+ </nav>
+ <button type="button" id="logout">登出</button>
+</header>
 <section class="tool-login" id="toolLogin"><form id="toolLoginForm"><h1>JIWU 圖片工具</h1><p>請使用後台密碼登入</p><input id="toolPassword" type="password" autocomplete="current-password" placeholder="後台密碼" required><button>登入</button><button type="button" id="reuseAdmin">沿用這台裝置的後台登入</button><p id="toolLoginError" role="alert"></p></form></section>
-<div class="box">
- <h2>GitHub 圖床</h2>
- <input id="name" placeholder="輸入檔名／貨號（空白會自動命名）">
- <p class="mode-title">1. 請先選擇上傳方式</p>
- <div class="mode-list" id="modeList">
-  <button type="button" data-mode="original" class="active">不裁切</button>
-  <button type="button" data-mode="crop">要裁切</button>
- </div>
- <div class="drop" id="drop">
-  <div id="hint">已選擇「不裁切」<br><br>按 ⌘V 貼上、點此選取或拖曳圖片，將直接上傳</div>
-  <img id="preview" alt="圖片預覽" hidden>
- </div>
- <input id="file" type="file" accept="image/*" hidden>
- <div class="colors" id="colors"><h3>圖片主要顏色</h3><div class="palette" id="palette"></div></div>
- <div class="status" id="status"></div>
- <div class="result" id="result"><div class="url" id="url"></div><button type="button" onclick="copyUrl()">複製圖片網址</button></div>
-</div>
+ <main id="ji-img"><div class="ji-body">
+  <section class="ji-section ji-upload" aria-label="圖片上傳">
+   <h2>圖片上傳</h2>
+   <div class="ji-fields">
+    <input id="name" aria-label="上傳檔名或貨號" placeholder="輸入檔名／貨號，留空自動命名">
+    <div class="ji-modes" id="modeList" role="group" aria-label="上傳方式">
+     <button aria-pressed="false" data-mode="original"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>上傳</button>
+     <button aria-pressed="true" data-mode="crop" class="active"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v13q0 2 2 2h13M3 6h13q2 0 2 2v13"/></svg>裁切</button>
+    </div>
+   </div>
+   <button id="drop" type="button" class="ji-drop" aria-label="選擇圖片">
+    <span id="hint"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8M12 21V10m-4 4 4-4 4 4"/></svg>
+    <b>點擊選擇或拖曳圖片</b>
+    <span>也可按 ⌘V 貼上圖片</span></span>
+    <img id="preview" hidden alt="圖片預覽">
+   </button>
+   <input id="file" type="file" accept="image/*" hidden>
+   <div class="colors" id="colors"><h3>圖片主要顏色</h3><div class="palette" id="palette"></div></div>
+   <div class="status" id="status" role="status"></div>
+   <div class="result" id="result"><div class="url" id="url"></div><button type="button" onclick="copyUrl()">複製圖片網址</button></div>
+  </section>
+  <section class="ji-section ji-history" aria-label="圖片記錄">
+   <div class="ji-toolbar" id="filters">
+    <div class="ji-heading"><h2>圖片記錄</h2><output id="ji-count" aria-live="polite"></output></div>
+    <label class="ji-date">
+     <span>日期</span>
+     <input id="ji-date" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" aria-label="上傳日期，四碼月日或六碼年月日" aria-describedby="ji-error" placeholder="4 或 6 碼" autocapitalize="off">
+    </label>
+    <div class="ji-days" role="group" aria-label="快速選擇日期">
+     <button id="today" data-day="today" aria-pressed="true">今天</button>
+     <button id="all" data-day="all" aria-pressed="false">全部</button>
+    </div>
+    <div class="ji-filters" role="search">
+     <div class="ji-folder">
+      <select aria-label="圖片資料夾" id="ji-dir">
+       <option value="all">全部資料夾</option><option>images</option><option>images_1350</option>
+      </select>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+     </div>
+     <button id="ji-query" class="ji-main" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>查詢</button>
+    </div>
+    <p id="ji-error" role="alert" hidden></p>
+   </div>
+   <div class="ji-gallery" id="gallery"></div>
+   <p class="ji-note" id="notice" role="status" hidden></p>
+   <div class="pager" hidden><button id="prev">上一頁</button><span id="page"></span><button id="next">下一頁</button></div>
+  </section>
+ </div></main>
+<template id="ji-entry">
+ <article class="ji-entry">
+  <button class="ji-shot"><img alt=""></button>
+  <strong></strong><time></time>
+  <div class="ji-actions">
+   <button class="ji-main" data-act="copy">複製</button>
+   <button data-act="edit">編輯</button>
+   <button data-act="delete" title="刪除" aria-label="刪除"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
+  </div>
+ </article>
+</template>
 
 <div class="modal" id="cropModal" role="dialog" aria-modal="true" aria-labelledby="cropTitle">
  <div class="crop-dialog">
@@ -114,37 +340,33 @@ const cropResolution=document.getElementById('cropResolution'),cropError=documen
 const MAX_UPLOAD_BYTES=10*1024*1024;
 
 let sourceData='',sourceImage=null,displayRect=null,cropRect=null,currentRatio=2.7,outputSize={width:1080,height:400};
-let pointerState=null,uploadMode='original';
+let pointerState=null,uploadMode='crop';
 
-drop.onclick=()=>uploadMode?file.click():showModeReminder();
+drop.onclick=()=>file.click();
 file.onchange=()=>{if(file.files[0])handle(file.files[0]);file.value='';};
 document.addEventListener('paste',e=>{
  const item=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));
- if(item){e.preventDefault();uploadMode?handle(item.getAsFile()):showModeReminder();}
+ if(item){e.preventDefault();handle(item.getAsFile());}
 });
-drop.ondragover=e=>{e.preventDefault();drop.style.borderColor='#333';};
-drop.ondragleave=()=>drop.style.borderColor='#bbb';
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('ji-over');};
+drop.ondragleave=()=>drop.classList.remove('ji-over');
 drop.ondrop=e=>{
- e.preventDefault();drop.style.borderColor='#bbb';
+ e.preventDefault();drop.classList.remove('ji-over');
  const f=[...e.dataTransfer.files].find(x=>x.type.startsWith('image/'));
- if(f){uploadMode?handle(f):showModeReminder();}
+ if(f){handle(f);}
 };
 
 modeList.addEventListener('click',e=>{
  const button=e.target.closest('button[data-mode]');if(!button)return;
  uploadMode=button.dataset.mode;
- modeList.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===button));
- drop.classList.remove('disabled');
- hint.innerHTML=uploadMode==='crop'
-  ?'已選擇「要裁切」<br><br>按 ⌘V 貼上、點此選取或拖曳圖片'
-  :'已選擇「不裁切」<br><br>按 ⌘V 貼上、點此選取或拖曳圖片，將直接上傳';
- statusEl.textContent=uploadMode==='crop'?'貼上圖片後可選擇裁切比例':'貼上圖片後會直接上傳原圖';
+ modeList.querySelectorAll('button').forEach(b=>{
+  b.classList.toggle('active',b===button);
+  b.setAttribute('aria-pressed',String(b===button));
+ });
 });
 
-function showModeReminder(){statusEl.textContent='請先選擇「要裁切」或「不裁切」';}
-
 function handle(f){
- if(!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
+ if(!window.jiwuTools?.authenticated||window.jiwuTools.busy||cropModal.classList.contains('open'))return;
  if(!f||!f.type.startsWith('image/'))return;
  const r=new FileReader();
  r.onload=()=>{
@@ -342,11 +564,159 @@ async function upload(data){
  try{
   const res=await window.jiwuTools.request('/upload',{dataUrl:data,fileName:document.getElementById('name').value});
   const r=res;
+  document.getElementById('name').value='';
+  window.dispatchEvent(new Event('image-uploaded'));
   urlEl.textContent=r.url;result.style.display='block';
   try{await navigator.clipboard.writeText(r.url);statusEl.textContent='✅ 上傳完成，網址已複製';}catch{statusEl.textContent='✅ 上傳完成';}
  }catch(e){statusEl.textContent='❌ '+e.message;}
 }
-function copyUrl(){navigator.clipboard.writeText(urlEl.textContent);statusEl.textContent='✅ 網址已複製';}
+async function copyUrl(){
+ try{await navigator.clipboard.writeText(urlEl.textContent);statusEl.textContent='✅ 網址已複製';}
+ catch{prompt('請複製圖片網址',urlEl.textContent);}
+}
+</script>
+<script>
+(() => {
+ 'use strict';
+ const byId=id=>document.getElementById(id);
+ const date=byId('ji-date'),folder=byId('ji-dir'),gallery=byId('gallery'),notice=byId('notice');
+ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const short=iso=>iso.slice(5).replace('-','');
+ const mobile=matchMedia('(max-width:600px)');
+ let page=1,version=0,timer,restored,updated;
+ let filter={date:today(),folder:'all'};
+ date.value=short(filter.date);
+ const showMessage=message=>{notice.hidden=!message;notice.textContent=message;};
+ const invalid=message=>{
+  const status=byId('ji-error');
+  status.hidden=!message;status.textContent=message;date.setAttribute('aria-invalid',String(!!message));
+ };
+ function parseDate(){
+  const value=date.value.trim();
+  if(!value)return '';
+  if(!/^(?:\d{4}|\d{6})$/.test(value))return null;
+  const digits=(value.length===4?today().slice(0,4):'20')+value;
+  const iso=digits.slice(0,4)+'-'+digits.slice(4,6)+'-'+digits.slice(6);
+  const d=new Date(iso+'T00:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso?iso:null;
+ }
+ if(new URLSearchParams(location.search).get('updated')==='1'){
+  try{
+   restored=JSON.parse(sessionStorage.getItem('jiwu_image_history_return')||'null');
+   updated=JSON.parse(sessionStorage.getItem('jiwu_image_return_updated')||'null');
+   sessionStorage.removeItem('jiwu_image_history_return');
+   sessionStorage.removeItem('jiwu_image_return_updated');
+   if(restored){
+    date.value=restored.input??(restored.date||'').replace(/^20(\d\d)-(\d\d)-(\d\d)$/,'$1$2$3');
+    if(parseDate()===null)date.value=short(today());
+    folder.value=['images','images_1350'].includes(restored.folder)?restored.folder:'all';
+    filter={date:parseDate(),folder:folder.value};
+    page=Number.isInteger(restored.page)&&restored.page>0?restored.page:1;
+   }
+   history.replaceState(null,'',location.pathname+location.hash);
+  }catch{}
+ }
+ function makeCard(item,count){
+  const card=byId('ji-entry').content.firstElementChild.cloneNode(true);
+  const find=selector=>card.querySelector(selector);
+  const img=find('img'),shot=find('.ji-shot'),label=find('strong'),day=find('time');
+  const copy=find('[data-act=copy]'),del=find('[data-act=delete]'),edit=find('[data-act=edit]');
+  const preview=new URL(item.url);
+  if(preview.hostname==='raw.githubusercontent.com' && /^[a-f0-9]{40}$/i.test(item.revision||''))preview.pathname=preview.pathname.replace('/main/','/'+item.revision+'/');
+  preview.searchParams.set('v',item.sha);
+  img.loading='lazy';img.alt=item.name;
+  img.onerror=()=>{img.onerror=null;img.src=item.url;};
+  img.src=preview.href;
+  label.textContent=item.name;label.title=item.name;
+  day.textContent=item.date?item.date.replaceAll('-','/'): '日期不明';
+  if(item.date)day.dateTime=item.date;
+  shot.setAttribute('aria-label','複製 '+item.name+' 的圖片網址');
+  shot.onclick=copy.onclick=async()=>{
+   try{await navigator.clipboard.writeText(item.url);copy.textContent='已複製';setTimeout(()=>copy.textContent='複製',1600);}
+   catch{prompt('請複製圖片網址',item.url);}
+  };
+  edit.onclick=()=>{
+   sessionStorage.setItem('jiwu_image_history_return',JSON.stringify({...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY}));
+   sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path:item.path,sha:item.sha,name:item.name}));
+   location.href='./remove.html?edit=history';
+  };
+  del.setAttribute('aria-label','刪除 '+item.name);
+  del.onclick=async()=>{
+   if(!confirm('確定刪除「'+item.name+'」？刪除後此圖片網址將無法繼續使用。'))return;
+   del.disabled=true;
+   try{
+    await window.jiwuTools.request('/delete',{path:item.path,sha:item.sha});
+    if(card.isConnected&&count===1&&page>1)page--;
+    await load(true);
+   }catch(error){showMessage(error.message);del.disabled=false;}
+  };
+  return card;
+ }
+ async function load(refresh=false){
+  if(!window.jiwuTools?.authenticated)return;
+  const current=++version,limit=mobile.matches?40:80;
+  const pager=byId('page').parentElement;
+  byId('prev').disabled=byId('next').disabled=true;
+  byId('today').setAttribute('aria-pressed',String(filter.date===today()));
+  byId('all').setAttribute('aria-pressed',String(!filter.date));
+  byId('ji-count').textContent='讀取中…';
+  gallery.setAttribute('aria-busy','true');
+  gallery.inert=true;
+  showMessage('');
+  try{
+   const data=await window.jiwuTools.request('/history',{...filter,query:'',page,pageSize:limit,refresh});
+   if(current!==version)return;
+   const last=Math.max(1,Math.ceil(data.total/limit));
+   if(page>last){page=last;return load();}
+   gallery.replaceChildren(...data.items.map(item=>makeCard(item,data.items.length)));
+   byId('ji-count').textContent=data.total+' 張';
+   byId('page').textContent=page+' / '+last;
+   byId('prev').disabled=page<=1;byId('next').disabled=page>=last;
+   pager.hidden=last<=1;
+   if(!data.total)showMessage('沒有符合的圖片');
+   if(updated){showMessage('已覆蓋「'+updated.name+'」');updated=null;}
+   if(restored){
+    const y=Number(restored.scrollY)||0;
+    requestAnimationFrame(()=>window.scrollTo(0,y));restored=null;
+   }
+  }catch(error){
+   if(current!==version)return;
+   byId('ji-count').textContent='';pager.hidden=true;
+   gallery.replaceChildren();showMessage(error.message);
+  }finally{
+   if(current===version){gallery.inert=false;gallery.removeAttribute('aria-busy');}
+  }
+ }
+ function apply(refresh=false){
+  clearTimeout(timer);
+  const selected=parseDate();
+  if(selected===null){invalid([4,6].includes(date.value.length)?'日期不存在，請確認年月日。':'請輸入 4 碼月日或 6 碼年月日。');return;}
+  invalid('');
+  if(!refresh&&filter.date===selected&&filter.folder===folder.value&&page===1)return;
+  filter={date:selected,folder:folder.value};page=1;
+  load(refresh);
+ }
+ const quick=day=>{date.value=day?short(day):'';apply(true);};
+ date.onfocus=()=>date.select();
+ date.oninput=()=>{
+  clearTimeout(timer);invalid('');
+  date.value=date.value.normalize('NFKC').replace(/\D/g,'');
+  if(!date.value||date.value.length>=6)apply();
+  else if(date.value.length===4&&parseDate()!==null)timer=setTimeout(()=>apply(),400);
+ };
+ date.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();apply(true);}};
+ byId('ji-query').onclick=()=>apply(true);
+ folder.onchange=()=>apply();
+ byId('today').onclick=()=>quick(today());
+ byId('all').onclick=()=>quick('');
+ for(const [id,step] of [['prev',-1],['next',1]]){
+  byId(id).onclick=()=>{page+=step;load();byId('filters').scrollIntoView({block:'start'});};
+ }
+ mobile.addEventListener('change',()=>{page=1;load();});
+ window.addEventListener('tools-ready',()=>load(true));
+ window.addEventListener('pageshow',event=>{if(event.persisted)load(true);});
+ window.addEventListener('image-uploaded',()=>{folder.value='all';quick(today());});
+})();
 </script>
 </body>
 </html>

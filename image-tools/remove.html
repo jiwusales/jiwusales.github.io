@@ -442,10 +442,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <header class="tool-header">
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
-  <a href="./index.html" aria-label="圖片上傳"><span class="desktop-label">圖片上傳</span><span class="mobile-label">上傳</span></a>
+  <a href="./index.html" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
   <a href="./remove.html" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
-  <a href="./history.html" aria-label="圖片記錄"><span class="desktop-label">圖片記錄</span><span class="mobile-label">記錄</span></a>
  </nav>
  <button type="button" id="logout">登出</button>
 </header>
@@ -2063,7 +2062,7 @@ async function upload(dataUrl){
    const updated={path:target.path,sha:r.sha,name:target.name,at:Date.now()};
    try{localStorage.setItem('jiwu_image_updated',JSON.stringify(updated));}catch{}
    sessionStorage.setItem('jiwu_image_return_updated',JSON.stringify(updated));
-   location.replace('./history.html?updated=1');
+   location.replace('./index.html?updated=1');
    return;
   }
   if(!r.url)throw Error('上傳未回傳圖片網址');
