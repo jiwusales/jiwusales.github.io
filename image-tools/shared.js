@@ -1,3 +1,56 @@
+// Resolve stored JIWU image links locally. Public reads go straight to GitHub Raw.
+(() => {
+ 'use strict';
+ const prefix='https://raw.githubusercontent.com/jiwusales/imgh/';
+ const versions=new Map();
+ function libraryURL(value) {
+  if(typeof value!=='string'||!/^https?:\/\//i.test(value))return '';
+  let u;
+  try{u=new URL(value);}catch{return '';}
+  if(u.username||u.password)return '';
+  let path,ref='main';
+  if(u.origin==='https://img88.jiwusales.workers.dev'&&u.pathname.startsWith('/media/'))path=u.pathname.slice(7);
+  else if(u.hostname==='jiwusales.github.io'&&u.pathname.startsWith('/imgh/'))path=u.pathname.slice(6);
+  else if(u.origin===location.origin&&u.pathname.startsWith('/jiwu-images/media/'))path=u.pathname.slice('/jiwu-images/media/'.length);
+  else{
+   if(u.port)return '';
+   const match=u.hostname==='raw.githubusercontent.com'
+     ? u.pathname.match(/^\/jiwusales\/imgh\/(?:refs\/heads\/)?(main|[\da-f]{40})\/(.+)$/i)
+     : ['cdn.jsdelivr.net','fastly.jsdelivr.net','testingcf.jsdelivr.net','gcore.jsdelivr.net'].includes(u.hostname)
+       ? u.pathname.match(/^\/gh\/jiwusales\/imgh(?:@(main|[\da-f]{40}))?\/(.+)$/i)
+       : u.hostname==='github.com'&&u.pathname.match(/^\/jiwusales\/imgh\/(?:raw|blob)\/(?:refs\/heads\/)?(main|[\da-f]{40})\/(.+)$/i);
+   if(!match)return '';
+   ref=match[1]||'main';path=match[2];
+  }
+  if(!/^(?:images|images_1350)\/.+\.(?:png|jpe?g|gif|webp|avif|ico)$/i.test(path))return '';
+  let key;try{key=decodeURIComponent(path);}catch{return '';}
+  if(key.split('/').some(part=>!part||part==='..'||part==='.'||/[\x00-\x1f\\]/.test(part)))return '';
+  const updated=versions.get(key),v=updated||u.searchParams.get('v');
+  return prefix+(updated?'main':ref)+'/'+path+(v&&/^[a-z0-9._-]{1,80}$/i.test(v)?'?v='+v:'');
+ }
+ window.jiwuProtectedImage=libraryURL;
+ window.jiwuImageURL=value=>libraryURL(value)||value;
+ function refresh(){
+  try{
+   const change=JSON.parse(localStorage.getItem('jiwu_image_updated')||'null');
+   if(!change?.path||!/^[a-f0-9]{40}$/i.test(change.sha)||versions.get(change.path)===change.sha)return;
+   versions.set(change.path,change.sha);
+   for(const image of document.images){
+    const src=image.getAttribute('src'),next=libraryURL(src);
+    if(next&&src!==next)image.src=next;
+   }
+   window.dispatchEvent(new Event('jiwu-images-updated'));
+  }catch{}
+ }
+ window.jiwuRefreshImages=async()=>refresh();
+ if(document.currentScript?.hasAttribute('data-refresh')){
+  window.addEventListener('pageshow',refresh);
+  window.addEventListener('focus',refresh);
+  window.addEventListener('storage',e=>{if(e.key==='jiwu_image_updated')refresh();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  refresh();
+ }
+})();
 (()=>{
 'use strict';
 const API='https://img88.jiwusales.workers.dev';
@@ -44,7 +97,7 @@ async function readImageList(refresh){
    if(type!=='blob'||!imagePath(path)||!blobID.test(sha))continue;
    const name=path.split('/').pop(),folder=path.split('/')[0];
    const date=/^20\d{2}-\d{2}-\d{2}$/.test(dates[path])?dates[path]:fileDate(name);
-   items.push({name,folder,path,sha,date,url:rawURL(path)});
+   items.push({name,folder,path,sha,date,url:window.jiwuImageURL(rawURL(path))});
   }
   items.sort((a,b)=>b.date.localeCompare(a.date)||b.name.localeCompare(a.name));
   publicReadAt=Date.now();
@@ -82,38 +135,137 @@ async function publicSource({path,sha}){
 }
 async function readImageData(path,body){
  const session=token;
- const current=()=>{if(!authenticated||token!==session)throw Error('請先登入');};
- let response;
- try{
-  response=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
- }catch(e){
-  if(!['TypeError','NetworkError','TimeoutError','AbortError'].includes(e.name))throw e;
- }
- current();
- if(response?.status===401){lock('登入已失效，請重新登入');throw Error('登入已失效，請重新登入');}
- if(!response||response.status===429||response.status===408||response.status>=500){
-  const result=await (path==='/history'?publicHistory(body):publicSource(body));
-  current();
-  return result;
- }
- const data=await response.json();
- current();
- if(!response.ok)throw Error(data.error||'操作失敗');
- if(path==='/history'&&Array.isArray(data.items))for(const item of data.items){
-  if(imagePath(item.path))item.url=rawURL(item.path);
- }
- return data;
+ const result=await (path==='/history'?publicHistory(body):publicSource(body));
+ if(!authenticated||token!==session)throw Error('請先登入');
+ return result;
 }
+
+// A direct upload can be started by the LAN editor or by the HTTPS image tools.
+// The opener only gets image paths and receipts. No GitHub token crosses this channel.
+const launchGitHubImages=(()=>{
+ const origin='https://jiwusales.github.io',raw='https://raw.githubusercontent.com/jiwusales/imgh/main/';
+ const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ let popup,port,active=false;
+ function forget(){port?.close();port=null;popup=null;}
+ function shutdown(){try{port?.postMessage({kind:'disconnect'});}catch{}forget();}
+ window.addEventListener('pagehide',shutdown);
+ document.getElementById('logout')?.addEventListener('click',shutdown);
+ async function openWindow(url){
+  const show=()=>window.open(url,'_blank','popup,width=490,height=660,resizable,scrollbars');
+  const opened=show();
+  if(opened)return opened;
+  return new Promise((resolve,reject)=>{
+   const box=document.createElement('dialog');
+   box.style.cssText='border:none;border-radius:16px;max-width:min(360px,88vw);padding:24px;color:#453c34';
+   const title=document.createElement('p');
+   title.textContent='請開啟 GitHub 上傳視窗，將圖片存入 jiwusales/imgh。';
+   const ok=document.createElement('button'),cancel=document.createElement('button');
+   ok.type=cancel.type='button';ok.textContent='開啟 GitHub 上傳';cancel.textContent='取消';
+   for(const b of [ok,cancel])b.style.cssText='cursor:pointer;padding:10px 16px;border:0;border-radius:10px;margin:6px;font:inherit';
+   ok.style.background='#53697f';ok.style.color='#fff';
+   const stop=()=>{box.close();box.remove();reject(Error('已取消上傳，請保留圖片。'));};
+   ok.onclick=()=>{const w=show();if(!w){title.textContent='請允許這個網站開啟彈出式視窗，再按一次。';return;}box.close();box.remove();resolve(w);};
+   cancel.onclick=stop;box.oncancel=stop;box.append(title,ok,cancel);document.body.append(box);box.showModal();
+  });
+ }
+ async function connect(){
+  if(port&&popup&&!popup.closed)return;
+  forget();
+  const id=random();
+  const url=new URL('/amnbk/cutout/github-upload.html',origin);
+  url.searchParams.set('v','20261212-github-direct-1');
+  url.hash=new URLSearchParams({id,source:location.origin}).toString();
+  popup=await openWindow(url.href);
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>fail('GitHub 上傳視窗未回應，請重試。'),30000);
+   const closed=setInterval(()=>{if(!popup||popup.closed)fail('已關閉上傳視窗。');},500);
+   function clean(){clearTimeout(timer);clearInterval(closed);window.removeEventListener('message',listen);}
+   function fail(msg){clean();forget();reject(Error(msg));}
+   function listen(event){
+    if(event.origin!==origin||event.source!==popup||event.data?.kind!=='jiwu-gh-ready'||event.data.id!==id)return;
+    clean();
+    const channel=new MessageChannel();
+    port=channel.port1;
+    try{popup.postMessage({kind:'jiwu-gh-connect',id},origin,[channel.port2]);resolve();}
+    catch{fail('無法連接 GitHub 上傳視窗。');}
+   }
+   window.addEventListener('message',listen);
+  });
+ }
+ function valid(result,options){
+  if(!result||typeof result.path!=='string'||!/^[0-9a-f]{40}$/.test(result.sha))return false;
+  if(options.path!=null){
+   if(result.path!==options.path||!/^(images|images_1350)\/[^/\\\x00-\x1f]+\.(?:png|jpe?g|gif|webp)$/i.test(result.path))return false;
+  }else if(!/^images\/jwimg_\d{8}_\d{6}_[0-9a-f]{40}\.(png|jpg|webp)$/.test(result.path)||!result.path.includes('_'+result.sha+'.'))return false;
+  const expected=raw+result.path.split('/').map(encodeURIComponent).join('/');
+  return result.url===expected||!!options.path&&result.url===expected+'?v='+result.sha;
+ }
+ async function send(dataUrls,options={}){
+  if(active)throw Error('正在上傳，請稍候。');
+  if(!Array.isArray(dataUrls)||!dataUrls.length||dataUrls.length>40)throw Error('請選 1 至 40 張圖片。');
+  if((options.path!=null||options.sha!=null)&&dataUrls.length!==1)throw Error('一次只能覆蓋一張圖片。');
+  active=true;
+  try{
+   await connect();
+   const bridge=port,w=popup,job=random(),urls=Array(dataUrls.length).fill('');
+   urls.details=Array(dataUrls.length).fill(null);
+   return await new Promise((resolve,reject)=>{
+    let ended=false;
+    const done=(error='',drop=false)=>{
+     if(ended)return;
+     ended=true;clearInterval(watch);clearTimeout(expiry);bridge.onmessage=null;
+     if(drop)forget();
+     urls.error=error;
+     if(error&&!urls.some(Boolean))reject(Error(error));else resolve(urls);
+    };
+    const expiry=setTimeout(()=>done('上傳等候逾時，未完成的圖片可重試。',true),20*60*1000);
+    const watch=setInterval(()=>{if(w.closed||bridge!==port)done('上傳視窗已關閉，請保留未完成的圖片。',true);},500);
+    bridge.onmessage=e=>{
+     const m=e.data;
+     if(!m||m.job!==job)return;
+     if(m.kind==='saved'){
+      if(!Number.isInteger(m.i)||m.i<0||m.i>=urls.length||urls[m.i]||!valid(m.result,options)){
+       done('GitHub 回傳的圖片網址無效。',true);return;
+      }
+      urls[m.i]=m.result.url;urls.details[m.i]=m.result;
+      try{options.onSaved?.(m.i,m.result);}catch{}
+     }else if(m.kind==='done'){
+      done(typeof m.error==='string'&&m.error?m.error.slice(0,180):urls.includes('')?'部分圖片尚未上傳。':'');
+     }else if(m.kind==='focus'){try{w.focus();}catch{}}
+    };
+    try{bridge.postMessage({kind:'upload',job,dataUrls,options:{path:options.path,sha:options.sha,stamps:options.stamps}});}
+    catch{done('無法傳送圖片，請重試。',true);}
+   });
+  }finally{active=false;}
+ }
+ send.disconnect=shutdown;
+ return send;
+})();
 
 async function request(path,body){
  if(!authenticated)throw Error('請先登入');
  if(path==='/history'||path==='/source')return readImageData(path,body||{});
- if(path==='/upload'&&busy)throw Error('圖片正在上傳，請稍候');
- if(path==='/upload')busy=true;
- try{
+ if(path==='/upload'){
+  if(busy)throw Error('圖片正在上傳，請稍候');
+  if(typeof body?.dataUrl!=='string'||!body.dataUrl.startsWith('data:image/'))throw Error('請選擇圖片');
+  const overwrite=body.path!==undefined||body.sha!==undefined;
+  if(overwrite&&(!imagePath(body.path)||body.path.split('/').length!==2||!blobID.test(body.sha)))throw Error('覆蓋圖片資料不正確，請重新查詢');
+  busy=true;
+  try{
+   const results=await launchGitHubImages([body.dataUrl],{path:body.path,sha:body.sha});
+   if(!results?.[0])throw Error(results?.error||'GitHub 上傳未完成，請再試一次');
+   const saved=results.details?.[0];
+   if(!saved||!imagePath(saved.path)||!blobID.test(saved.sha)||saved.url!==results[0]||(overwrite&&saved.path!==body.path)){
+    throw Error('未取得完整的圖片資料，請先查詢圖片記錄再重試');
+   }
+   publicReadAt=0;
+   return saved;
+  }finally{busy=false;}
+ }
+ if(path!=='/delete')throw Error('不支援的圖片操作');
+ body={path:body?.path,sha:body?.sha};
  const res=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body||{}),signal:AbortSignal.timeout(90000)});
  const data=await res.json();if(res.status===401)lock('登入已失效，請重新登入');if(!res.ok)throw Error(data.error||'操作失敗');return data;
- }finally{if(path==='/upload')busy=false;}
 }
 function unlock(){document.documentElement.classList.remove('tools-restoring');authenticated=true;document.body.classList.add('tools-authenticated');window.dispatchEvent(new Event('tools-ready'));}
 window.jiwuTools={request,get authenticated(){return authenticated},get busy(){return busy}};
