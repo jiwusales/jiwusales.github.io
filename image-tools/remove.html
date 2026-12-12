@@ -938,13 +938,14 @@ function cleanWhiteCutout({width:w,height:h,data:d}){
  const state=new Uint8Array(n),queue=new Uint32Array(n);
  const minCore=Math.max(8,Math.round(solid*.0004));
  const minDetail=Math.max(4,Math.round(minCore*.2));
- let head=0,tail=0,retained=0;
+ // 1 = visited, 2 = protected item, 3+ = distinct light products (at most 200 by area).
+ let head=0,tail=0,retained=0,lastId=2;
  function expand(p,alpha,mark){
   const x=p%w,left=x===0?0:-1,right=x<w-1?1:0;
   for(let row=p>=w?p-w:p;row<=p+w&&row<n;row+=w){
    for(let q=row+left;q<=row+right;q++){
     if(state[q]>=mark||d[4*q+3]<alpha)continue;
-    state[q]=mark;queue[tail++]=q;
+    state[q]=mark===2?state[p]:mark;queue[tail++]=q;
    }
   }
  }
@@ -967,22 +968,109 @@ function cleanWhiteCutout({width:w,height:h,data:d}){
   }
   if(core<minCore&&detail<minDetail&&opaque<minCore*6)continue;
   retained+=opaque;
-  for(let k=0;k<tail;k++)state[queue[k]]=2;
+  const smooth=core>=n*.005&&core>=opaque*.65&&detail<opaque*.5;
+  const id=smooth?++lastId:2;
+  for(let k=0;k<tail;k++)state[queue[k]]=id;
  }
  if(retained<solid*.8)return false;
 
  head=0;tail=0;
- for(let p=0;p<n;p++)if(state[p]===2)queue[tail++]=p;
+ for(let p=0;p<n;p++)if(state[p]>=2)queue[tail++]=p;
  const fringe=Math.max(2,Math.ceil(4*Math.max(w,h)/600));
  for(let step=0;step<fringe&&head<tail;step++){
   const end=tail;
   while(head<end)expand(queue[head++],1,2);
  }
- let changed=false;
- for(let p=0;p<n;p++){
-  if(state[p]!==2&&d[4*p+3]){d[4*p+3]=0;changed=true}
+ for(let p=0;p<n;p++)if(state[p]<2)d[4*p+3]=0;
+ return lastId>2?state:null;
+}
+
+// Three running box passes approximate a Gaussian on the silhouette only.
+// Rebuild a narrow antialiased boundary instead of softening the product RGB.
+function smoothLightContour({width:w,height:h,data:d},source,regions){
+ const n=w*h,mask=new Uint8Array(n),tmp=new Uint8Array(n);
+ const radius=Math.max(1,Math.round(Math.max(w,h)/310));
+ const span=2*radius+1;
+ for(let p=0;p<n;p++)mask[p]=regions[p]>=3&&d[4*p+3]>=128?255:0;
+ function blur(input,out,lines,length,stride,step){
+  for(let line=0;line<lines;line++){
+   const start=line*step;
+   let sum=input[start]*radius;
+   for(let k=0;k<=radius;k++)sum+=input[start+Math.min(k,length-1)*stride];
+   for(let k=0;k<length;k++){
+    out[start+k*stride]=Math.round(sum/span);
+    sum+=input[start+Math.min(k+radius+1,length-1)*stride]
+        -input[start+Math.max(k-radius,0)*stride];
+   }
+  }
  }
- return changed;
+ for(let pass=0;pass<3;pass++){
+  blur(mask,tmp,h,w,1,w);
+  blur(tmp,mask,w,h,w,1);
+ }
+ // Distinct products must not acquire a connecting pixel at the end of a gap.
+ function betweenItems(x,y){
+  const reach=2*radius+1;
+  let owner=0;
+  for(let j=Math.max(0,y-reach);j<=Math.min(h-1,y+reach);j++){
+   for(let k=Math.max(0,x-reach);k<=Math.min(w-1,x+reach);k++){
+    const id=regions[j*w+k];
+    if(id<2)continue;
+    if(owner&&id!==owner)return true;
+    owner=id;
+   }
+  }
+  return false;
+ }
+ const slope=(radius+.5)/.46;
+ for(let p=0;p<n;p++){
+  const i=4*p,a=d[i+3],m=mask[p];
+  if(regions[p]===2||(m===0&&!a)||m===255)continue;
+  // Preserve solid dark or coloured threads attached to the light object.
+  if(a>=192&&m<128){
+   const low=Math.min(d[i],d[i+1],d[i+2]);
+   if(low<155||Math.max(d[i],d[i+1],d[i+2])-low>52)continue;
+  }
+  let next=Math.max(0,Math.min(255,127.5+(m-128)*slope));
+  if(next>a){
+   // Only fill a notch along a clear edge. Opposing edges in a narrow
+   // gap have cancelling gradients and must remain separate for splitting.
+   const x=p%w,y=(p/w)|0;
+   const dx=mask[p+Math.min(radius,w-x-1)]-mask[p-Math.min(radius,x)];
+   const dy=mask[p+w*Math.min(radius,h-y-1)]-mask[p-w*Math.min(radius,y)];
+   if(dx*dx+dy*dy<105*105||(a<72&&betweenItems(x,y)))continue;
+   next=Math.min(next,source[i+3]);
+   d[i]=source[i];d[i+1]=source[i+1];d[i+2]=source[i+2];
+  }
+  d[i+3]=next;
+ }
+}
+
+// Refine the model mask only. Sample a fixed neighbourhood scaled to output size.
+function refineCutEdges({width:w,height:h,data:d}){
+ const alpha=new Uint8Array(w*h);
+ let peak=0;
+ for(let p=0;p<alpha.length;p++){
+  alpha[p]=d[4*p+3];
+  peak=Math.max(peak,alpha[p]);
+ }
+ if(peak<192)return;
+ const step=Math.max(1,Math.round(Math.max(w,h)/1100));
+ for(let p=0;p<alpha.length;p++){
+  const a=alpha[p];
+  if(!a||a===255)continue;
+  const x=p%w,y=Math.floor(p/w);
+  let sum=0;
+  for(let j=-2;j<=2;j++){
+   const row=Math.max(0,Math.min(h-1,y+j*step))*w;
+   for(let k=-2;k<=2;k++)sum+=alpha[row+Math.max(0,Math.min(w-1,x+k*step))];
+  }
+  const mean=sum/25;
+  if(a>=72&&Math.abs(mean-a)<2)continue;
+  // Narrow the soft fringe while keeping strong thin lines and antialiasing.
+  const t=Math.max(0,Math.min(1,(mean*.8+a*.2-86)/116));
+  d[4*p+3]=Math.max(a>=224?a:0,Math.min(a+Math.abs(mean-a),255*t*t*(3-2*t)));
+ }
 }
 
 async function autoCut(){
@@ -1010,8 +1098,13 @@ async function autoCut(){
   work.clearRect(0,0,input.width,input.height);
   work.drawImage(cut,0,0,input.width,input.height);
   const result=work.getImageData(0,0,input.width,input.height);
-  if(cleanWhiteCutout(result))work.putImageData(result,0,0);
-  saveHistory();
+  const regions=cleanWhiteCutout(result);
+  // Reuse the undo snapshot for RGB when repairing tiny contour notches.
+  const before=regions?ctx.getImageData(0,0,input.width,input.height):null;
+  if(regions)smoothLightContour(result,before.data,regions);
+  else refineCutEdges(result);
+  work.putImageData(result,0,0);
+  if(before)keepHistory(before);else saveHistory();
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(input,0,0);
   resetBaseline=cloneCanvas(canvas);baselineIsCut=true;
   updateFinal();
