@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P6GETmC5yzMLPc5WuKknftcrNcuX6IeAwHtyeG6SZQk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>設定 Gemini 去背</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;color:#433933;background:#fff;font:15px/1.55 system-ui,"PingFang TC",sans-serif}
+h1{margin:0 0 8px;font-size:20px}
+p{margin:8px 0;font-size:14px}
+a,button{color:#704b33}
+input,button{font:inherit;padding:10px;border-radius:8px}
+input{display:block;width:100%;margin:6px 0 12px;border:1px solid #9e9083;font-size:16px}
+button{background:#f4efeb;border:none;cursor:pointer;font-weight:600}
+#submit{color:white;background:#614831}
+#forget{background:white;color:#a23420;font-size:13px}
+#message{color:#9e3a29}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+</style></head>
+<body>
+<h1>Gemini 去背設定</h1>
+<div hidden id="panel">
+<p>首次去背成功後，KidM4 會加密保存金鑰，已登入的裝置共用。</p>
+<p>按 Gemini，或用 Auto、預設魔術棒去除淺色商品的背景，會將圖片送至 Google Nano Banana 3，依 API 用量計費。</p>
+<p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">在 Google AI Studio 取得 API 金鑰 ↗</a></p>
+<label for="key">Gemini API 金鑰</label>
+<input type="password" id="key" spellcheck="false" autocomplete="off" autocapitalize="none" maxlength="300">
+<div class="actions">
+<button id="submit">設定並去背</button>
+<button id="cancel">取消</button>
+<button id="forget" hidden>清除授權</button>
+</div>
+</div>
+<p id="message" role="status">請從吉物圖片去背工具開啟。</p>
+<script>
+const spki='MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAiUS1EpBq7cRZomW63Yvam0R3qQOI/xAOlMcxMmlhcTxTC4HVO51hS+XuVapN+32P5VaTS53cG7R4aTI36FfVEZpM8+Ev+SSfhfbEZG8D4nyaZoBHbKiASnJgLikI2JCgpFhfhxnM6EzdYm+8Bw4qKBpFqRXlerltHM7LX61E4VSJb1plKzdBrg/AiNzY2aTwwhYolBv9YXETwHMX6p4IsV2uznVfJqnbIRbW3hyX2EzrJ23UzYtfDBtd3rGEwSTmuGkIas1yDZq8/BLe5MHsdgIZtL3Tu9Ei7A6JftgI3qq/i4E7G3+5C7LX65I+zd61mRFgCgrwesRJ5ik8iH6HVPs/oMv6YAjEzC8gKD6jJGh0f7zp3MdiDEDcguc2AKemmk6+o/NfAlJGuHID5vpNQXuqdK90J7eFRVXqR/uX8AvzUZoW6M/DYC8JdGvTIE+vPgotIfJCtWqLPDiAfdSdwbs3KNZkn9V3hOInD5/PVosALHi1IkBv8A4iF0ujknkXAgMBAAE=';
+const el=id=>document.getElementById(id);
+window.addEventListener('message',function init(event){
+ if(event.source!==parent||event.origin!=='https://jiwusales.github.io'||parent===window||
+    parent!==top||event.data?.type!=='jiwu-gemini-key'||!event.ports[0])return;
+ window.removeEventListener('message',init);
+ const port=event.ports[0],send=data=>{el('key').value='';port.postMessage(data);port.close();};
+ el('panel').hidden=false;
+ el('forget').hidden=!event.data.configured;
+ el('message').textContent=event.data.configured?'已有授權，輸入新金鑰可更換。':'';
+ el('cancel').onclick=()=>send({kind:'cancel'});
+ el('forget').onclick=()=>send({kind:'forget'});
+ el('key').onkeydown=e=>{if(e.key==='Enter')el('submit').click();};
+ el('submit').onclick=async()=>{
+  const value=el('key').value.trim();
+  el('key').value='';
+  if(!/^[A-Za-z0-9._-]{20,300}$/.test(value)){
+   el('message').textContent='請確認已貼上完整的 Gemini API 金鑰。';el('key').focus();return;
+  }
+  el('submit').disabled=true;
+  try{
+   const enc=new TextEncoder();
+   const key=await crypto.subtle.importKey('spki',Uint8Array.from(atob(spki),c=>c.charCodeAt(0)),
+    {name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+   const bytes=await crypto.subtle.encrypt({name:'RSA-OAEP',label:enc.encode('jiwu-gemini-v1')},key,enc.encode(value));
+   send({kind:'sealed',sealed:btoa(String.fromCharCode(...new Uint8Array(bytes)))});
+  }catch{
+   el('message').textContent='無法加密金鑰，請用一般瀏覽器重新開啟。';
+   el('submit').disabled=false;
+  }
+ };
+});
+</script></body></html>

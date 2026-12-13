@@ -6,10 +6,10 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261212-github-m4-1" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261213-gemini-cutout-1" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261210-launch-image-bridge">
+<meta name="jiwu-release" content="20261213-gemini-cutout-1">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -436,6 +436,22 @@ button:disabled{opacity:.52;cursor:not-allowed}
  *,*::before,*::after{scroll-behavior:auto!important}
 }
 </style>
+<style>
+.workspace .tools{grid-template-columns:minmax(158px,2.4fr) minmax(0,5fr) minmax(0,3fr)}
+.tool-auto{grid-template-columns:1fr 1.32fr 34px}
+.workspace .tool-auto button{padding-inline:1px;min-width:0}
+.workspace .tools #geminiCutBtn{color:var(--accent-ink);background:#f7f1eb}
+.workspace .tools #geminiSettings{font-size:18px;color:var(--muted)}
+#geminiDialog{width:min(420px,94vw);border:0;padding:0;border-radius:16px;box-shadow:0 15px 60px #21170830}
+#geminiDialog::backdrop{background:#28211c60}
+#geminiDialog iframe{width:100%;height:min(470px,84dvh);border:0;display:block}
+#closeGemini{position:absolute;right:6px;top:6px;border:0;font-size:24px;background:white;color:#6f5948;border-radius:12px;width:38px;height:38px;cursor:pointer}
+@media(max-width:960px){
+ .workspace .tools{grid-template-columns:minmax(129px,2.6fr) minmax(0,5fr)}
+ .workspace .tool-auto button{font-size:12px}
+ .tool-auto{grid-template-columns:1fr 1.42fr 29px}
+}
+</style>
 </head>
 
 <body class="remove-page">
@@ -450,6 +466,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 </header>
 <section class="tool-login" id="toolLogin"><form id="toolLoginForm"><h1>JIWU 圖片工具</h1><p>請使用後台密碼登入</p><input id="toolPassword" type="password" autocomplete="current-password" placeholder="後台密碼" required><button>登入</button><button type="button" id="reuseAdmin">沿用這台裝置的後台登入</button><p id="toolLoginError" role="alert"></p></form></section>
 
+<dialog id="geminiDialog" aria-label="Gemini 去背設定"><button id="closeGemini" type="button" aria-label="關閉設定">×</button></dialog>
 <div id="brushCursor"></div>
 <div id="selectionRect"></div>
 
@@ -505,6 +522,8 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="tools">
      <div class="tool-auto">
       <button id="autoCutBtn" class="primary" type="button" aria-label="Auto 自動去背" title="自動去背" disabled>Auto</button>
+      <button id="geminiCutBtn" type="button" aria-label="使用 Gemini Nano Banana 3 去背" title="以 Nano Banana 3 去背，依 API 用量計費" disabled>Gemini</button>
+      <button id="geminiSettings" type="button" aria-label="設定 Gemini 金鑰" title="設定 Gemini 金鑰" disabled>⚙︎</button>
      </div>
      <div class="tool-actions" role="group" aria-label="修補操作">
       <button id="eraseBtn" class="active" type="button" aria-label="擦除" title="擦除" aria-pressed="true" disabled>⊖</button>
@@ -617,11 +636,11 @@ button:disabled{opacity:.52;cursor:not-allowed}
 
 <script type="module">
 
-import{removeBackground,preload}from'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
+
 import{createImageEditBridge}from'./image-edit-bridge.js?v=20261211-background-cutout';
 
 const $=id=>document.getElementById(id);
-const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true});
+const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
 const editBox=$('editBox'),stage=$('canvasStage'),selectionRect=$('selectionRect');
 const splitResults=$('splitResults'),splitGrid=$('splitGrid'),splitStatus=$('splitStatus');
 
@@ -643,7 +662,7 @@ let brushMask=null,brushLast=null;
 let outputColor='red',outputCentered=false;
 let loadVersion=0,autoBusy=false,resetBaseline=null,baselineIsCut=false;
 
-preload({model:CUT_MODEL}).catch(()=>{});
+
 
 /* 圖片 */
 const importBar=document.querySelector('.import-bar');
@@ -725,7 +744,10 @@ $('clearSelectionBtn').onclick=cancelMove;
 $('shapeMoveBtn').onclick=()=>setMode('move');
 $('undoBtn').onclick=undo;
 $('resetCutBtn').onclick=resetCut;
-$('autoCutBtn').onclick=autoCut;
+$('autoCutBtn').onclick=()=>autoCut();
+$('geminiCutBtn').onclick=()=>autoCut('gemini');
+$('geminiSettings').onclick=()=>autoCut('settings');
+$('closeGemini').onclick=()=>$('geminiDialog').close();
 $('splitBtn').onclick=splitCurrent;
 $('uploadAllSplitBtn').onclick=()=>uploadSplitPieces(splitPieces);
 $('mergeSplitBtn').onclick=mergeSplitPieces;
@@ -907,8 +929,8 @@ async function handleFile(f,target=null){
   $('originalPh').style.display='none';
   $('uploadOriginalBtn').disabled=false;
   setupEditor();
-  resetBaseline=cloneCanvas(canvas);baselineIsCut=false;
-  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn',
+  resetBaseline=ctx.getImageData(0,0,canvas.width,canvas.height);baselineIsCut=false;
+  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn','geminiSettings',
    'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'].forEach(id=>$(id).disabled=false);
   applyZoom(true);updateFinal();
   $('status').textContent=target?'已載入「'+target.name+'」':'已載入圖片';
@@ -1072,50 +1094,261 @@ function refineCutEdges({width:w,height:h,data:d}){
  }
 }
 
-async function autoCut(){
- if(!originalWork||autoBusy||splitUploading||drawing)return;
+// Identify broad, pale foreground colour in a nearly white photo. Sample the
+// actual image rectangle, excluding the editor's transparent square padding.
+function paleSubjectSamples({width:w,height:h,data:d},photo){
+ const width=photo.naturalWidth,height=photo.naturalHeight;
+ const x0=Math.floor((w-width)/2),y0=Math.floor((h-height)/2);
+ if(x0<0||y0<0||Math.min(width,height)<32)return null;
+ const area=()=>({total:0,pixels:[],light:0,rg:0,bg:0});
+ const border=area(),middle=area();
+ for(let y=0;y<96;y++)for(let x=0;x<96;x++){
+  const edge=Math.min(x,y,95-x,95-y);
+  if(edge>=8&&edge<24)continue;
+  const region=edge<8?border:middle;
+  region.total++;
+  const px=x0+Math.floor((x+.5)*width/96),py=y0+Math.floor((y+.5)*height/96);
+  const i=4*(py*w+px),r=d[i],g=d[i+1],b=d[i+2],low=Math.min(r,g,b);
+  if(d[i+3]<250||low<210||Math.max(r,g,b)-low>18)continue;
+  region.pixels.push(i);
+  region.light+=(r+2*g+b)/4;
+  region.rg+=r-g;region.bg+=b-g;
+ }
+ if(border.pixels.length<border.total*.93||middle.pixels.length<middle.total*.68)return null;
+ for(const region of [border,middle]){
+  for(const key of ['light','rg','bg'])region[key]/=region.pixels.length;
+ }
+ // Ignore ordinary contrast, and ignore small prints on uniform white paper.
+ const dl=middle.light-border.light,dr=middle.rg-border.rg,db=middle.bg-border.bg;
+ if(Math.abs(dl)>8||Math.hypot(dr,db,dl/3)<1.5)return null;
+ // Require a coherent tint, not just a few outliers pulling the mean.
+ const distance=(i,region)=>Math.abs((d[i]+2*d[i+1]+d[i+2])/4-region.light)/3+
+  Math.abs(d[i]-d[i+1]-region.rg)+Math.abs(d[i+2]-d[i+1]-region.bg);
+ const subject=middle.pixels.filter(i=>distance(i,middle)<distance(i,border));
+ return subject.length>=middle.pixels.length*.65?subject:null;
+}
+
+// Boost faint colour differences on the model's private input only.
+function boostPaleContrast(work,{width,height,data:src}){
+ const proxy=work.createImageData(width,height),d=proxy.data;
+ for(let i=0;i<src.length;i+=4){
+  const light=(src[i]+2*src[i+1]+src[i+2])*.25;
+  const shade=195+3*(light-244);
+  for(let c=0;c<3;c++)d[i+c]=shade+22*(src[i+c]-light);
+  d[i+3]=src[i+3];
+ }
+ work.putImageData(proxy,0,0);
+}
+
+// Accept transparency only. Never paint generated colours onto a product.
+function applyCutMask(result,before,pale,cloud){
+ const d=result.data,src=before.data;
+ for(let i=0;i<d.length;i+=4){
+  d[i]=src[i];d[i+1]=src[i+1];d[i+2]=src[i+2];
+  d[i+3]=Math.min(d[i+3],src[i+3]);
+ }
+ if(!cloud){
+  const regions=cleanWhiteCutout(result);
+  if(regions)smoothLightContour(result,src,regions);
+  else refineCutEdges(result);
+ }
+ let solid=0,visible=0,removed=0;
+ for(let i=3;i<d.length;i+=4){
+  d[i]=Math.min(src[i],pale&&d[i]>=220?255:d[i]);
+  if(src[i]<192)continue;
+  solid++;
+  if(d[i]>=192)visible++;
+  if(d[i]<72)removed++;
+ }
+ if(!solid||!visible||!removed)return false;
+ if(cloud&&(visible<solid*.01||removed<solid*.005))return false;
+ if(!pale)return true;
+ let kept=0;
+ for(const i of pale)if(d[i+3]>=192)kept++;
+ if(kept<pale.length*.55||visible<solid*.075||removed<solid*.06)return false;
+ // Reject a white background left in place, or an inverted mask.
+ const W=originalSource.naturalWidth,H=originalSource.naturalHeight;
+ const x=Math.floor((before.width-W)/2),y=Math.floor((before.height-H)/2);
+ let rim=0;
+ for(let j=0;j<32;j++){
+  const px=x+Math.floor((j+.5)*W/32),py=y+Math.floor((j+.5)*H/32);
+  for(const p of [y*before.width+px,(y+H-1)*before.width+px,py*before.width+x,py*before.width+x+W-1]){
+   if(d[p*4+3]>128)rim++;
+  }
+ }
+ return rim<32;
+}
+
+// Broad light garment on a near-white studio background. Use samples from
+// the photo, not the editor padding. Very low contrast whites also get the
+// stronger local model proxy selected by paleSubjectSamples.
+function lightProduct(before,photo){
+ const {width:w,height:h,data:d}=before;
+ const W=photo.naturalWidth,H=photo.naturalHeight;
+ const left=Math.floor((w-W)/2),top=Math.floor((h-H)/2);
+ if(Math.min(W,H)<64||left<0||top<0)return null;
+ let white=0,sum=0,total=0;
+ const middle=[];
+ for(let y=0;y<48;y++)for(let x=0;x<48;x++){
+  const rim=Math.min(x,y,47-x,47-y);
+  if(rim>=3&&rim<14)continue;
+  const i=4*((top+Math.floor((y+.5)*H/48))*w+left+Math.floor((x+.5)*W/48));
+  const low=Math.min(d[i],d[i+1],d[i+2]),high=Math.max(d[i],d[i+1],d[i+2]);
+  if(rim<3){
+   total++;
+   if(d[i+3]>=225&&low>=218&&high-low<=20){white++;sum+=(d[i]+d[i+1]+d[i+2])/3;}
+  }else if(d[i+3]>=245&&low>=165&&high-low<=75){
+   middle.push(i);
+  }
+ }
+ if(white<total*.88||middle.length<400*.52)return null;
+ // A small coloured logo on white paper is not a pale garment.
+ const mean=sum/white;
+ const fabric=middle.filter(i=>Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>=5||
+    Math.abs(mean-(d[i]+d[i+1]+d[i+2])/3)>5);
+ return fabric.length>=400*.44?fabric:null;
+}
+
+const gemini=(operation,params={})=>window.jiwuTools.request('/gemini-cutout',{operation,...params});
+function requestGeminiKey(configured){
+ return new Promise(resolve=>{
+  const dialog=$('geminiDialog');
+  const frame=document.createElement('iframe');
+  frame.title='Gemini 去背設定';
+  frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
+  const {port1,port2}=new MessageChannel();
+  let answer=null;
+  dialog.onclose=()=>{
+   dialog.onclose=null;port1.close();frame.remove();resolve(answer);
+  };
+  port1.onmessage=({data})=>{
+   if(data?.kind==='forget'&&configured)answer={forget:true};
+   if(data?.kind==='sealed'&&typeof data.sealed==='string'&&/^[A-Za-z0-9+/]{512}$/.test(data.sealed))answer={sealed:data.sealed};
+   dialog.close();
+  };
+  frame.onload=()=>{
+   // The frame has an opaque sandbox origin. Only a one-use reply port and
+   // the setup flag cross into it. It never receives a photo or login token.
+   frame.contentWindow.postMessage({type:'jiwu-gemini-key',configured},'*',[port2]);
+  };
+  frame.src='./gemini-key.html?v=20261213-gemini-cutout-1';
+  dialog.append(frame);
+  dialog.showModal();
+ });
+}
+
+async function geminiMask(before,sealed,current){
+ const input=document.createElement('canvas');
+ input.width=input.height=1024;
+ const g=input.getContext('2d');
+ g.imageSmoothingQuality='high';g.drawImage(canvas,0,0,1024,1024);
+ const dataUrl=await fileToDataUrl(await canvasToBlob(input,'image/png',1));
+ if(!current())return;
+ const data=await gemini('mask',{dataUrl,sealed});
+ if(!current())return;
+ if(data.model!=='gemini-nano-banana-3'||typeof data.dataUrl!=='string'||
+    !data.dataUrl.startsWith('data:image/png;base64,')||data.dataUrl.length>6*1024*1024)throw Error('Gemini 回傳格式錯誤');
+ const image=await loadImage(data.dataUrl);
+ if(image.naturalWidth!==1024||image.naturalHeight!==1024)throw Error('Gemini 回傳尺寸錯誤');
+ input.width=before.width;input.height=before.height;
+ g.imageSmoothingQuality='high';
+ g.drawImage(image,0,0,input.width,input.height);
+ return {result:g.getImageData(0,0,input.width,input.height),warning:data.warning};
+}
+
+async function localMask(before,subject,current){
+ const input=document.createElement('canvas');
+ input.width=before.width;input.height=before.height;
+ const work=input.getContext('2d');
+ if(subject)boostPaleContrast(work,before);
+ else work.putImageData(before,0,0);
+ const inputBlob=await canvasToBlob(input,'image/png',1);
+ const {removeBackground}=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+ if(!current())return;
+ const blob=await removeBackground(inputBlob,{model:CUT_MODEL,output:{format:'image/png',quality:1}});
+ const url=URL.createObjectURL(blob);
+ let cut;
+ try{cut=await loadImage(url)}finally{URL.revokeObjectURL(url)}
+ if(!current())return;
+ if(cut.naturalWidth!==input.width||cut.naturalHeight!==input.height)throw Error('去背結果尺寸不符，請重試');
+ work.clearRect(0,0,input.width,input.height);
+ work.drawImage(cut,0,0);
+ return work.getImageData(0,0,input.width,input.height);
+}
+
+async function autoCut(kind='auto',snapshot=null){
+ if(!originalWork||autoBusy||splitUploading||drawing||!window.jiwuTools?.authenticated)return;
  if(finalTimer)updateFinal();
  cancelMove();
  const version=loadVersion;
- const input=cloneCanvas(canvas);
+ const current=()=>version===loadVersion&&window.jiwuTools?.authenticated;
+ const explicit=kind==='gemini'||kind==='settings';
+ const wand=kind==='wand';
  autoBusy=true;
- const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,#uploadCutBtn')];
+ const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
  const states=controls.map(el=>el.disabled);
  controls.forEach(el=>el.disabled=true);
  editBox.style.pointerEvents='none';
- $('status').textContent='正在自動去背…';
+ const report=text=>{if(current())$('status').textContent=text;};
+ report('正在辨識商品輪廓…');
  try{
-  const inputBlob=await canvasToBlob(input,'image/png',1);
-  const blob=await removeBackground(inputBlob,{model:CUT_MODEL,output:{format:'image/png',quality:1}});
-  const url=URL.createObjectURL(blob);
-  let cut;
-  try{cut=await loadImage(url)}finally{URL.revokeObjectURL(url)}
-  if(version!==loadVersion)return;
-  if(cut.naturalWidth!==input.width||cut.naturalHeight!==input.height)throw Error('去背結果尺寸不符，請重試');
-  // Reuse the model input canvas so the editor stays untouched until ready.
-  const work=input.getContext('2d');
-  work.clearRect(0,0,input.width,input.height);
-  work.drawImage(cut,0,0,input.width,input.height);
-  const result=work.getImageData(0,0,input.width,input.height);
-  const regions=cleanWhiteCutout(result);
-  // Reuse the undo snapshot for RGB when repairing tiny contour notches.
-  const before=regions?ctx.getImageData(0,0,input.width,input.height):null;
-  if(regions)smoothLightContour(result,before.data,regions);
-  else refineCutEdges(result);
-  work.putImageData(result,0,0);
-  if(before)keepHistory(before);else saveHistory();
-  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(input,0,0);
-  resetBaseline=cloneCanvas(canvas);baselineIsCut=true;
+  const before=snapshot||ctx.getImageData(0,0,canvas.width,canvas.height);
+  const subject=paleSubjectSamples(before,originalSource);
+  const pale=subject||lightProduct(before,originalSource);
+  let result,warning='',fallback='';
+  if(explicit||pale){
+   try{
+    const {configured}=await gemini('status');
+    if(!current())return;
+    let sealed;
+    if(kind==='settings'||(explicit&&!configured)){
+     const setup=await requestGeminiKey(configured);
+     if(!current())return;
+     if(!setup){report('已取消，保留原圖');return;}
+     if(setup.forget){
+      if(!confirm('清除 KidM4 上的 Gemini 金鑰？所有裝置都會改用本機去背。')){report('未變更授權');return;}
+      await gemini('forget');report('已清除 KidM4 上的 Gemini 授權');return;
+     }
+     sealed=setup.sealed;
+    }
+    if(configured||sealed){
+     report('Nano Banana 3 去背中…');
+     const mask=await geminiMask(before,sealed,current);
+     if(!current())return;
+     if(!applyCutMask(mask.result,before,pale,true))throw Error('Gemini 未保留完整輪廓');
+     result=mask.result;warning=mask.warning||'';
+    }
+   }catch(e){
+    if(!current())return;
+    if(explicit)throw e;
+    fallback=e.code==='GEMINI_SETUP'?'Gemini 金鑰需更新':'Gemini 未完成';
+   }
+  }
+  const cloud=!!result;
+  if(!cloud){
+   report((fallback?fallback+'，改用':'')+'本機去背中…');
+   result=await localMask(before,subject,current);
+   if(!current())return;
+   if(!applyCutMask(result,before,pale,false)){
+    report('無法確認完整輪廓，已保留去背前的圖片。可按 Gemini 重試。');return;
+   }
+  }
+  keepHistory(before);
+  ctx.putImageData(result,0,0);
+  if(!wand){resetBaseline=result;baselineIsCut=true;}
   updateFinal();
-  $('status').textContent='✔ 自動去背完成';
+  const source=cloud?'Nano Banana 3':fallback?fallback+'，已用本機':'本機';
+  report((wand?'魔術棒完成':'自動去背完成')+'（'+source+'）'+(warning?' '+warning:''));
  }catch(e){
-  if(version===loadVersion)$('status').textContent='❌ 去背失敗：'+e.message;
+  report(e?.code==='GEMINI_SETUP'?'請按 ⚙ 更新 Gemini 金鑰，已保留原圖。':
+   '去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
  }finally{
   if(version===loadVersion){
    autoBusy=false;
    controls.forEach((el,i)=>el.disabled=states[i]);
-   $('uploadCutBtn').disabled=!finalDataUrl;
+   $('uploadCutBtn').disabled=!finalDataUrl||cutoutHandoffVersion===loadVersion;
    $('undoBtn').disabled=!history.length;
+   if(typeof paintStagedCutouts==='function')paintStagedCutouts();
    editBox.style.pointerEvents='';
   }
  }
@@ -1200,7 +1433,7 @@ editBox.addEventListener('pointerdown',e=>{
  if(shapeMode==='move'||shapeMode==='brushMove'){beginMove(e);return}
 
  if(shapeMode==='wand'){
-  magicWand(getPoint(e));
+  if(magicWand(getPoint(e))==='assisted')return;
   scheduleFinalUpdate(0);
   $('status').textContent='🪄 魔術棒完成（容許度 '+$('wandTolerance').value+'）';
   return;
@@ -1526,7 +1759,6 @@ function magicWand(p){
  const before=ctx.getImageData(0,0,w,h);
  const src=source===canvas?before:source.getContext('2d').getImageData(0,0,w,h);
  // 保存獨立的像素快照，避免 WebKit 延後複製畫布時被 putImageData 原地改寫。
- keepHistory(before);
  const softened=featherAmount()>0;
  const dst=softened?null:ctx.getImageData(0,0,w,h);
  const start=sy*w+sx,si=start*4;
@@ -1550,7 +1782,7 @@ function magicWand(p){
   }
  }
  const seen=new Uint8Array(w*h),stack=new Int32Array(w*h);
- let top=0,left=sx,right=sx,topEdge=sy,bottom=sy;
+ let top=0,left=sx,right=sx,topEdge=sy,bottom=sy,selected=0,rim=0;
  stack[top++]=start;seen[start]=1;
 
  const push=n=>{if(!seen[n]){seen[n]=1;stack[top++]=n}};
@@ -1563,6 +1795,7 @@ function magicWand(p){
   // The thumbnail encoder may lower alpha on its outermost pixel row or
   // column (e.g. 233 vs 255). Never cross a transparent gap or expand RGB.
   if(Math.abs(a-referenceAlpha)>tolerance&&!(eraseBackground&&a>0&&a<referenceAlpha&&onRim(x,y)))continue;
+  selected++;if(onRim(x,y))rim++;
   if(softened){
    seen[pos]=2;
    left=Math.min(left,x);right=Math.max(right,x);
@@ -1582,6 +1815,15 @@ function magicWand(p){
   if(x<w-1&&y<h-1)push(pos+w+1);
  }
 
+ // Only assist an exterior background click. A tap on a print, a
+ // transparent pixel, a restore gesture or a custom wand still edits locally.
+ if(eraseBackground&&!softened&&tolerance===20&&Math.min(r0,g0,b0)>=215&&
+    selected>=rw*rh*.12&&rim>=(rw+rh)*.45&&
+    (lightProduct(before,originalSource)||paleSubjectSamples(before,originalSource))){
+  void autoCut('wand',before);
+  return 'assisted';
+ }
+ keepHistory(before);
  if(!softened){
   ctx.putImageData(dst,0,0);
   return;
@@ -1658,7 +1900,7 @@ function undo(){
 function resetCut(){
  if(!resetBaseline)return;
  cancelMove();
- ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(resetBaseline,0,0);
+ ctx.putImageData(resetBaseline,0,0);
  history=[];$('undoBtn').disabled=true;
  scheduleFinalUpdate(0);
  $('status').textContent=baselineIsCut?'✔ 已重設為自動去背結果':'✔ 已重設為載入時的圖片';
@@ -2097,6 +2339,8 @@ function resetAll(){
  replaceTarget=null;
  $('uploadCutBtn').textContent='上傳去背圖';
  $('uploadOriginalBtn').hidden=false;
+ if($('geminiDialog').open)$('geminiDialog').close();
+ document.querySelectorAll('.output-tools button').forEach(el=>el.disabled=false);
  loadVersion++;autoBusy=false;resetBaseline=null;baselineIsCut=false;
  editBox.style.pointerEvents="";
  document.querySelectorAll(".tools input").forEach(el=>el.disabled=false);
@@ -2132,7 +2376,7 @@ function resetAll(){
 
  [
   'restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn',
-  'undoBtn','resetCutBtn','autoCutBtn','uploadCutBtn','uploadOriginalBtn','resetBtn',
+  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','geminiSettings','uploadCutBtn','uploadOriginalBtn','resetBtn',
   'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'
  ].forEach(id=>$(id).disabled=true);
 

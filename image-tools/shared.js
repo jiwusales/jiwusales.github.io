@@ -61,7 +61,9 @@ const login=document.getElementById('toolLogin'),error=document.getElementById('
 function lock(message=''){authenticated=false;token='';sessionStorage.removeItem(KEY);document.body.classList.remove('tools-authenticated');document.documentElement.classList.remove('tools-restoring');error.textContent=message;}
 async function admin(action,params={}){
  const uploading=action==='githubImageUpload';
- const res=await fetch(AUTH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(uploading?90000:25000)});
+ const longRequest=uploading||(action==='geminiCutout'&&params.operation==='mask');
+ const timeout=longRequest?90000:action==='geminiCutout'?7000:25000;
+ const res=await fetch(AUTH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(timeout)});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data?.ok){
   const message=data?.error||(uploading?'M4 暫時無法上傳圖片，請稍後重試。':'登入服務暫時無法使用');
@@ -291,6 +293,13 @@ const launchGitHubImages=(()=>{
 
 async function request(path,body){
  if(!authenticated)throw Error('請先登入');
+ if(path==='/gemini-cutout'){
+  const session=token;
+  const {operation,dataUrl,sealed}=body||{};
+  const reply=await admin('geminiCutout',{token:session,operation,dataUrl,sealed});
+  if(!authenticated||token!==session)throw Error('請重新登入');
+  return reply;
+ }
  if(path==='/history'||path==='/source')return readImageData(path,body||{});
  if(path==='/upload'){
   if(busy)throw Error('圖片正在上傳，請稍候');
