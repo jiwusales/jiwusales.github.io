@@ -514,7 +514,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  </section>
  <section>
   <h3>2　匯回透明 PNG</h3>
-  <p>在 Gemini 複製去背圖，回到這裡貼上。也可以選檔或拖入透明 PNG。原圖的顏色和印花會保留。</p>
+  <p>在 Gemini 複製去背圖，回到這裡貼上。也可以選檔或拖入透明 PNG。會使用整張貼圖，請確認顏色和印花正確。</p>
   <div id="geminiDrop">
    <canvas id="geminiPreview" width="640" height="640" aria-label="以深灰底預覽去背效果" hidden></canvas>
    <div class="web-actions">
@@ -1179,9 +1179,10 @@ function paleSubjectSamples({width:w,height:h,data:d},photo){
  for(const region of [border,middle]){
   for(const key of ['light','rg','bg'])region[key]/=region.pixels.length;
  }
- // Ignore ordinary contrast, and ignore small prints on uniform white paper.
+ // Include light grey knits slightly darker than the white backdrop.
+ // Keep the tint and centre coverage checks to exclude isolated prints.
  const dl=middle.light-border.light,dr=middle.rg-border.rg,db=middle.bg-border.bg;
- if(Math.abs(dl)>8||Math.hypot(dr,db,dl/3)<1.5)return null;
+ if(dl < -18||dl>8||Math.hypot(dr,db,dl/3)<1.5)return null;
  // Require a coherent tint, not just a few outliers pulling the mean.
  const distance=(i,region)=>Math.abs((d[i]+2*d[i+1]+d[i+2])/4-region.light)/3+
   Math.abs(d[i]-d[i+1]-region.rg)+Math.abs(d[i+2]-d[i+1]-region.bg);
@@ -1202,31 +1203,33 @@ function boostPaleContrast(work,{width,height,data:src}){
 }
 
 // Accept transparency only. Never paint generated colours onto a product.
-function applyCutMask(result,before,pale,cloud){
+function applyCutMask(result,before,pale){
  const d=result.data,src=before.data;
  for(let i=0;i<d.length;i+=4){
   d[i]=src[i];d[i+1]=src[i+1];d[i+2]=src[i+2];
   d[i+3]=Math.min(d[i+3],src[i+3]);
  }
- if(!cloud){
-  const regions=cleanWhiteCutout(result);
-  if(regions)smoothLightContour(result,src,regions);
-  else refineCutEdges(result);
- }
- let solid=0,visible=0,removed=0;
+ const regions=cleanWhiteCutout(result);
+ if(regions)smoothLightContour(result,src,regions);
+ else refineCutEdges(result);
+ let solid=0,visible=0,removed=0,uncertain=0;
  for(let i=3;i<d.length;i+=4){
   d[i]=Math.min(src[i],pale&&d[i]>=220?255:d[i]);
   if(src[i]<192)continue;
   solid++;
   if(d[i]>=192)visible++;
   if(d[i]<72)removed++;
+  else if(d[i]<220)uncertain++;
  }
  if(!solid||!visible||!removed)return false;
- if(cloud&&(visible<solid*.01||removed<solid*.005))return false;
  if(!pale)return true;
  let kept=0;
  for(const i of pale)if(d[i+3]>=192)kept++;
- if(kept<pale.length*.55||visible<solid*.075||removed<solid*.06)return false;
+ // A noisy, semi-transparent body must never pass as a good cutout.
+ // Dense colour-matched samples exclude the scene background. Enforce
+ // higher coverage on them than on the sparse general light-product set.
+ const coverage=pale.length>400 ? .9 : .55;
+ if(kept<pale.length*coverage||visible<solid*.075||removed<solid*.06||uncertain>visible*.055)return false;
  // Reject a white background left in place, or an inverted mask.
  const W=originalSource.naturalWidth,H=originalSource.naturalHeight;
  const x=Math.floor((before.width-W)/2),y=Math.floor((before.height-H)/2);
@@ -1270,6 +1273,19 @@ function lightProduct(before,photo){
  return fabric.length>=400*.44?fabric:null;
 }
 
+// A returned PNG is a complete image. Its colours and opacity must not be
+// intersected with an earlier cutout, even when both canvases are square.
+function checkPasteTransparency({width,height,data},left=0,top=0,w=width,h=height){
+ let visible=0,clear=0;
+ for(let y=top;y<top+h;y++)for(let x=left;x<left+w;x++){
+  const alpha=data[(y*width+x)*4+3];
+  if(alpha>=192)visible++;
+  if(alpha<72)clear++;
+ }
+ if(visible<w*h*.005)throw Error('圖片幾乎全透明，已保留目前圖片。');
+ return clear>=w*h*.005;
+}
+
 // The public Gemini app runs under the operator's own account. The handoff
 // only puts the source photo and instruction on the local clipboard.
 function webCutout(current){
@@ -1277,9 +1293,7 @@ function webCutout(current){
  const note=$('geminiNote'),file=$('geminiFile'),status=$('geminiClipStatus');
  const input=document.createElement('canvas');
  // Start from the uncut photo so a missing sleeve can be recovered.
- const source=originalWork.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
- const pale=paleSubjectSamples(source,originalSource)||lightProduct(source,originalSource);
- const side=Math.min(source.width,2048);
+ const side=Math.min(originalWork.width,2048);
  input.width=input.height=side;
  const g=input.getContext('2d');
  g.imageSmoothingQuality='high';
@@ -1340,14 +1354,13 @@ function webCutout(current){
    if(!valid())return;
    if(image.naturalWidth!==w||image.naturalHeight!==h)throw Error('圖片尺寸有誤，請重新下載。');
    const work=document.createElement('canvas');
-   work.width=source.width;work.height=source.height;
+   work.width=originalWork.width;work.height=originalWork.height;
    const c=work.getContext('2d');
    c.imageSmoothingQuality='high';
    c.drawImage(image,0,0,work.width,work.height);
    const result=c.getImageData(0,0,work.width,work.height);
-   if(!applyCutMask(result,source,pale,true))
-    throw Error('找不到透明背景或衣物輪廓不完整。請下載原尺寸透明 PNG，或取消後使用 Auto。');
-   c.putImageData(result,0,0);
+   if(!checkPasteTransparency(result))
+    throw Error('找不到透明背景，請選擇透明 PNG。');
    preview.getContext('2d').drawImage(work,0,0,preview.width,preview.height);
    preview.hidden=false;candidate=result;apply.disabled=false;
    note.textContent='請確認袖口、下襬和印花完整，再套用去背。';
@@ -1463,7 +1476,7 @@ async function autoCut(kind='auto',snapshot=null){
    report('本機去背中…');
    result=await localMask(before,subject,current);
    if(!current())return;
-   if(!applyCutMask(result,before,pale,false)){
+   if(!applyCutMask(result,before,pale)){
     report('無法確認完整輪廓，已保留去背前的圖片。可按 Gemini 重試。');return;
    }
   }
@@ -1471,7 +1484,7 @@ async function autoCut(kind='auto',snapshot=null){
   ctx.putImageData(result,0,0);
   if(!wand){resetBaseline=result;baselineIsCut=true;}
   updateFinal();
-  report(kind==='web'?'已套用 Gemini 透明輪廓':(wand?'魔術棒完成':'自動去背完成')+'（本機）');
+  report(kind==='web'?'已套用整張 Gemini 去背圖':(wand?'魔術棒完成':'自動去背完成')+'（本機）');
  }catch(e){
   report('去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
  }finally{
