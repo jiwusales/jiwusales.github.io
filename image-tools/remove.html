@@ -6,10 +6,10 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261213-gemini-web-1" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261213-quick-cutout-1" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261213-gemini-web-1">
+<meta name="jiwu-release" content="20261213-quick-cutout-1">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -438,11 +438,13 @@ button:disabled{opacity:.52;cursor:not-allowed}
 </style>
 <style>
 .workspace .tools{grid-template-columns:minmax(134px,2fr) minmax(0,5fr) minmax(0,3fr)}
-.tool-auto{grid-template-columns:1fr 1.45fr}
+.tool-auto{grid-template-columns:1fr 1.9fr}
+.workspace .tools #autoCutBtn{color:var(--accent-ink)}
+.workspace .tools #geminiCutBtn{white-space:nowrap}
 .workspace .tool-auto button{padding-inline:1px;min-width:0}
 .workspace .tools #geminiCutBtn{color:var(--accent-ink);background:#f7f1eb}
 @media(max-width:960px){
- .workspace .tools{grid-template-columns:minmax(106px,2.2fr) minmax(0,5fr)}
+ .workspace .tools{grid-template-columns:minmax(120px,2.2fr) minmax(0,5fr)}
  .workspace .tool-auto button{font-size:12px}
 }
 #geminiDialog{width:min(460px,94vw);max-width:94vw;max-height:92dvh;margin:auto;padding:0 20px;border:0;border-radius:16px;box-shadow:0 16px 65px #21170838;overscroll-behavior:contain;color:var(--ink);background:white;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
@@ -512,7 +514,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  </section>
  <section>
   <h3>2　匯回透明 PNG</h3>
-  <p>在 Gemini 下載完整尺寸的圖片，再拖到這裡。只套用透明輪廓，顏色和印花沿用原圖。</p>
+  <p>在 Gemini 複製去背圖，回到這裡貼上。也可以選檔或拖入透明 PNG。原圖的顏色和印花會保留。</p>
   <div id="geminiDrop">
    <canvas id="geminiPreview" width="640" height="640" aria-label="以深灰底預覽去背效果" hidden></canvas>
    <div class="web-actions">
@@ -583,7 +585,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="tools">
      <div class="tool-auto">
       <button id="autoCutBtn" class="primary" type="button" aria-label="Auto 自動去背" title="自動去背" disabled>Auto</button>
-      <button id="geminiCutBtn" type="button" aria-label="Gemini 網頁去背" title="複製原圖和指令，開啟 Gemini 網頁版，再匯回透明 PNG" disabled>Gemini</button>
+      <button id="geminiCutBtn" type="button" aria-label="Gemini 網頁手動去背" title="複製原圖和指令，開啟 Gemini 網頁版，再匯回透明 PNG" disabled>Gemini 手動</button>
      </div>
      <div class="tool-actions" role="group" aria-label="修補操作">
       <button id="eraseBtn" class="active" type="button" aria-label="擦除" title="擦除" aria-pressed="true" disabled>⊖</button>
