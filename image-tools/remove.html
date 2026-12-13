@@ -6,10 +6,10 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261213-gemini-cutout-1" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261213-gemini-web-1" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261213-gemini-cutout-1">
+<meta name="jiwu-release" content="20261213-gemini-web-1">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -437,19 +437,41 @@ button:disabled{opacity:.52;cursor:not-allowed}
 }
 </style>
 <style>
-.workspace .tools{grid-template-columns:minmax(158px,2.4fr) minmax(0,5fr) minmax(0,3fr)}
-.tool-auto{grid-template-columns:1fr 1.32fr 34px}
+.workspace .tools{grid-template-columns:minmax(134px,2fr) minmax(0,5fr) minmax(0,3fr)}
+.tool-auto{grid-template-columns:1fr 1.45fr}
 .workspace .tool-auto button{padding-inline:1px;min-width:0}
 .workspace .tools #geminiCutBtn{color:var(--accent-ink);background:#f7f1eb}
-.workspace .tools #geminiSettings{font-size:18px;color:var(--muted)}
-#geminiDialog{width:min(420px,94vw);border:0;padding:0;border-radius:16px;box-shadow:0 15px 60px #21170830}
-#geminiDialog::backdrop{background:#28211c60}
-#geminiDialog iframe{width:100%;height:min(470px,84dvh);border:0;display:block}
-#closeGemini{position:absolute;right:6px;top:6px;border:0;font-size:24px;background:white;color:#6f5948;border-radius:12px;width:38px;height:38px;cursor:pointer}
 @media(max-width:960px){
- .workspace .tools{grid-template-columns:minmax(129px,2.6fr) minmax(0,5fr)}
+ .workspace .tools{grid-template-columns:minmax(106px,2.2fr) minmax(0,5fr)}
  .workspace .tool-auto button{font-size:12px}
- .tool-auto{grid-template-columns:1fr 1.42fr 29px}
+}
+#geminiDialog{width:min(460px,94vw);max-width:94vw;max-height:92dvh;margin:auto;padding:0 20px;border:0;border-radius:16px;box-shadow:0 16px 65px #21170838;overscroll-behavior:contain;color:var(--ink);background:white;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
+#geminiDialog::backdrop{background:#28211c78}
+#geminiDialog :is(header,footer,.web-actions){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#geminiDialog header{justify-content:space-between;padding:11px 0 5px}
+#geminiDialog h2{margin:0;font-size:18px}
+#geminiDialog h3{font-size:15px;color:var(--accent-ink);margin:0}
+#geminiDialog p{margin:6px 0 10px;color:#59534e}
+#geminiDialog section{padding:12px 0;border-top:1px solid #ede8e4}
+#geminiDialog summary{cursor:pointer;color:var(--muted);margin:10px 0 0;font-size:13px}
+#geminiDialog :is(button,a){display:inline-flex;width:auto;align-items:center;justify-content:center;min-height:38px;padding:8px 11px;border:0;border-radius:8px;color:var(--accent-ink);background:#f6f1ec;line-height:1.3;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;touch-action:manipulation}
+#geminiDialog :is(#closeGemini,#geminiCancel){background:white}
+#geminiDialog #closeGemini{font-size:23px;padding:2px;width:38px}
+#geminiDialog :is(#geminiApply,#geminiOpen){background:#604b3b;color:white;padding-inline:16px}
+#geminiDialog #geminiApply:disabled{opacity:.42;cursor:not-allowed}
+#geminiDialog #geminiDrop{border:1.5px dashed #c9b9aa;padding:13px 8px;border-radius:10px;text-align:center}
+#geminiDrop .web-actions{justify-content:center}
+#geminiDialog.drag #geminiDrop{background:#faf5ef;border-color:#654e3a}
+#geminiPreview{display:block;width:min(100%,32dvh);height:auto;background:#494949;border-radius:6px;margin:0 auto 10px}
+#geminiDialog [hidden]{display:none!important}
+#geminiNote{font-size:13px;color:#625441}
+#geminiNote:not(:empty){margin:8px 2px 0}
+#geminiNote[data-error="true"]{color:#9b3a20}
+#geminiDialog footer{position:sticky;bottom:0;justify-content:flex-end;padding:10px 0 14px;background:white}
+@media(max-width:420px){
+ #geminiDialog{padding-inline:13px}
+ #geminiDialog :is(button,a){padding-inline:9px;font-size:13px}
+ #geminiDialog .web-actions{gap:5px}
 }
 </style>
 </head>
@@ -466,7 +488,46 @@ button:disabled{opacity:.52;cursor:not-allowed}
 </header>
 <section class="tool-login" id="toolLogin"><form id="toolLoginForm"><h1>JIWU 圖片工具</h1><p>請使用後台密碼登入</p><input id="toolPassword" type="password" autocomplete="current-password" placeholder="後台密碼" required><button>登入</button><button type="button" id="reuseAdmin">沿用這台裝置的後台登入</button><p id="toolLoginError" role="alert"></p></form></section>
 
-<dialog id="geminiDialog" aria-label="Gemini 去背設定"><button id="closeGemini" type="button" aria-label="關閉設定">×</button></dialog>
+<dialog id="geminiDialog" aria-labelledby="geminiTitle">
+ <header>
+  <h2 id="geminiTitle">Gemini 網頁去背</h2>
+  <button id="closeGemini" type="button" aria-label="關閉並保留目前圖片">×</button>
+ </header>
+ <section>
+  <h3>1　貼到 Gemini 並送出</h3>
+  <p id="geminiClipStatus" role="status"></p>
+  <div class="web-actions">
+   <a id="geminiOpen" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">開啟 Gemini ↗</a>
+   <button id="geminiCopy" type="button">重新複製圖文</button>
+  </div>
+  <details id="geminiHelp">
+   <summary>貼上時少了圖片或指令？</summary>
+   <p id="geminiPrompt">請移除商品照的背景與投影，輸出真正透明的正方形 PNG。保持原圖所有商品的位置、比例和留白，不裁切、不移動、不重畫。完整保留淺色布料、袖口、領口、下襬與印花。請勿填入白底或棋盤格。</p>
+   <div class="web-actions">
+    <button id="geminiImage" type="button">只複製圖片</button>
+    <button id="geminiText" type="button">只複製指令</button>
+    <button id="geminiSave" type="button">下載原圖</button>
+   </div>
+  </details>
+ </section>
+ <section>
+  <h3>2　匯回透明 PNG</h3>
+  <p>在 Gemini 下載完整尺寸的圖片，再拖到這裡。只套用透明輪廓，顏色和印花沿用原圖。</p>
+  <div id="geminiDrop">
+   <canvas id="geminiPreview" width="640" height="640" aria-label="以深灰底預覽去背效果" hidden></canvas>
+   <div class="web-actions">
+    <input id="geminiFile" type="file" accept="image/png,.png" hidden>
+    <button id="geminiPick" type="button">選擇 PNG</button>
+    <button id="geminiPaste" type="button">貼上結果</button>
+   </div>
+   <div id="geminiNote" role="status"></div>
+  </div>
+ </section>
+ <footer>
+  <button id="geminiCancel" type="button">取消</button>
+  <button id="geminiApply" type="button" disabled>套用去背</button>
+ </footer>
+</dialog>
 <div id="brushCursor"></div>
 <div id="selectionRect"></div>
 
@@ -522,8 +583,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="tools">
      <div class="tool-auto">
       <button id="autoCutBtn" class="primary" type="button" aria-label="Auto 自動去背" title="自動去背" disabled>Auto</button>
-      <button id="geminiCutBtn" type="button" aria-label="使用 Gemini Nano Banana 3 去背" title="以 Nano Banana 3 去背，依 API 用量計費" disabled>Gemini</button>
-      <button id="geminiSettings" type="button" aria-label="設定 Gemini 金鑰" title="設定 Gemini 金鑰" disabled>⚙︎</button>
+      <button id="geminiCutBtn" type="button" aria-label="Gemini 網頁去背" title="複製原圖和指令，開啟 Gemini 網頁版，再匯回透明 PNG" disabled>Gemini</button>
      </div>
      <div class="tool-actions" role="group" aria-label="修補操作">
       <button id="eraseBtn" class="active" type="button" aria-label="擦除" title="擦除" aria-pressed="true" disabled>⊖</button>
@@ -745,8 +805,7 @@ $('shapeMoveBtn').onclick=()=>setMode('move');
 $('undoBtn').onclick=undo;
 $('resetCutBtn').onclick=resetCut;
 $('autoCutBtn').onclick=()=>autoCut();
-$('geminiCutBtn').onclick=()=>autoCut('gemini');
-$('geminiSettings').onclick=()=>autoCut('settings');
+$('geminiCutBtn').onclick=()=>autoCut('web');
 $('closeGemini').onclick=()=>$('geminiDialog').close();
 $('splitBtn').onclick=splitCurrent;
 $('uploadAllSplitBtn').onclick=()=>uploadSplitPieces(splitPieces);
@@ -930,7 +989,7 @@ async function handleFile(f,target=null){
   $('uploadOriginalBtn').disabled=false;
   setupEditor();
   resetBaseline=ctx.getImageData(0,0,canvas.width,canvas.height);baselineIsCut=false;
-  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn','geminiSettings',
+  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn',
    'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'].forEach(id=>$(id).disabled=false);
   applyZoom(true);updateFinal();
   $('status').textContent=target?'已載入「'+target.name+'」':'已載入圖片';
@@ -1209,51 +1268,149 @@ function lightProduct(before,photo){
  return fabric.length>=400*.44?fabric:null;
 }
 
-const gemini=(operation,params={})=>window.jiwuTools.request('/gemini-cutout',{operation,...params});
-function requestGeminiKey(configured){
- return new Promise(resolve=>{
-  const dialog=$('geminiDialog');
-  const frame=document.createElement('iframe');
-  frame.title='Gemini 去背設定';
-  frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
-  const {port1,port2}=new MessageChannel();
-  let answer=null;
-  dialog.onclose=()=>{
-   dialog.onclose=null;port1.close();frame.remove();resolve(answer);
-  };
-  port1.onmessage=({data})=>{
-   if(data?.kind==='forget'&&configured)answer={forget:true};
-   if(data?.kind==='sealed'&&typeof data.sealed==='string'&&/^[A-Za-z0-9+/]{512}$/.test(data.sealed))answer={sealed:data.sealed};
-   dialog.close();
-  };
-  frame.onload=()=>{
-   // The frame has an opaque sandbox origin. Only a one-use reply port and
-   // the setup flag cross into it. It never receives a photo or login token.
-   frame.contentWindow.postMessage({type:'jiwu-gemini-key',configured},'*',[port2]);
-  };
-  frame.src='./gemini-key.html?v=20261213-gemini-cutout-1';
-  dialog.append(frame);
-  dialog.showModal();
- });
-}
-
-async function geminiMask(before,sealed,current){
+// The public Gemini app runs under the operator's own account. The handoff
+// only puts the source photo and instruction on the local clipboard.
+function webCutout(current){
+ const dialog=$('geminiDialog'),preview=$('geminiPreview'),apply=$('geminiApply');
+ const note=$('geminiNote'),file=$('geminiFile'),status=$('geminiClipStatus');
  const input=document.createElement('canvas');
- input.width=input.height=1024;
+ // Start from the uncut photo so a missing sleeve can be recovered.
+ const source=originalWork.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+ const pale=paleSubjectSamples(source,originalSource)||lightProduct(source,originalSource);
+ const side=Math.min(source.width,2048);
+ input.width=input.height=side;
  const g=input.getContext('2d');
- g.imageSmoothingQuality='high';g.drawImage(canvas,0,0,1024,1024);
- const dataUrl=await fileToDataUrl(await canvasToBlob(input,'image/png',1));
- if(!current())return;
- const data=await gemini('mask',{dataUrl,sealed});
- if(!current())return;
- if(data.model!=='gemini-nano-banana-3'||typeof data.dataUrl!=='string'||
-    !data.dataUrl.startsWith('data:image/png;base64,')||data.dataUrl.length>6*1024*1024)throw Error('Gemini 回傳格式錯誤');
- const image=await loadImage(data.dataUrl);
- if(image.naturalWidth!==1024||image.naturalHeight!==1024)throw Error('Gemini 回傳尺寸錯誤');
- input.width=before.width;input.height=before.height;
  g.imageSmoothingQuality='high';
- g.drawImage(image,0,0,input.width,input.height);
- return {result:g.getImageData(0,0,input.width,input.height),warning:data.warning};
+ g.drawImage(originalWork,0,0,side,side);
+ const png=canvasToBlob(input,'image/png',1);
+ png.catch(()=>{}); // The download fallback can be the first consumer.
+ const prompt=$('geminiPrompt').textContent;
+ const events=new AbortController();
+ const listen=(target,type,handler,capture=false)=>target.addEventListener(type,handler,{signal:events.signal,capture});
+ const active=()=>dialog.open&&current()&&!events.signal.aborted;
+ let serial=0,candidate=null,accepted=null;
+ const clear=()=>{
+  candidate=null;
+  apply.disabled=true;preview.hidden=true;
+  preview.getContext('2d').clearRect(0,0,preview.width,preview.height);
+  note.textContent='';note.dataset.error='false';
+ };
+ const fail=reason=>{clear();note.textContent=reason;note.dataset.error='true';};
+ const copy=async(mode='both')=>{
+  status.textContent='正在複製…';
+  try{
+   if(mode==='text')await navigator.clipboard.writeText(prompt);
+   else{
+    const item={'image/png':png};
+    if(mode==='both')item['text/plain']=new Blob([prompt],{type:'text/plain'});
+    await navigator.clipboard.write([new ClipboardItem(item)]);
+   }
+   if(!active())return;
+   const copied=mode==='text'?'指令':mode==='image'?'原圖':'原圖和指令';
+   status.textContent='已複製'+copied+'。在 Gemini 貼上，確認有圖和指令後送出。';
+   return true;
+  }catch{
+   if(!active())return;
+   status.textContent='無法自動複製。請先下載原圖，再到 Gemini 上傳，並貼上以下指令。';
+   $('geminiHelp').open=true;
+  }
+ };
+ const read=async(getFile)=>{
+  const request=++serial;
+  const valid=()=>active()&&request===serial;
+  clear();
+  note.textContent='正在讀取圖片…';
+  try{
+   const blob=await getFile();
+   if(!valid())return;
+   if(!blob)throw Error('請選擇 Gemini 下載的透明 PNG。');
+   if(blob.size>32*1024*1024)throw Error('圖片超過 32 MB，請選擇較小的 PNG。');
+   const head=new DataView(await blob.slice(0,24).arrayBuffer());
+   if(head.byteLength!==24||head.getUint32(0)!==0x89504e47||head.getUint32(4)!==0x0d0a1a0a||
+      head.getUint32(8)!==13||head.getUint32(12)!==0x49484452)
+    throw Error('請從 Gemini 下載透明 PNG，截圖或 JPG 無法保留透明背景。');
+   const w=head.getUint32(16),h=head.getUint32(20);
+   if(w!==h||w<64||w>4096)throw Error('請讓 Gemini 保留正方形構圖，邊長需為 64 至 4096 像素。');
+   if(!valid())return;
+   const url=URL.createObjectURL(blob);
+   let image;
+   try{image=await loadImage(url);}finally{URL.revokeObjectURL(url);}
+   if(!valid())return;
+   if(image.naturalWidth!==w||image.naturalHeight!==h)throw Error('圖片尺寸有誤，請重新下載。');
+   const work=document.createElement('canvas');
+   work.width=source.width;work.height=source.height;
+   const c=work.getContext('2d');
+   c.imageSmoothingQuality='high';
+   c.drawImage(image,0,0,work.width,work.height);
+   const result=c.getImageData(0,0,work.width,work.height);
+   if(!applyCutMask(result,source,pale,true))
+    throw Error('找不到透明背景或衣物輪廓不完整。請下載原尺寸透明 PNG，或取消後使用 Auto。');
+   c.putImageData(result,0,0);
+   preview.getContext('2d').drawImage(work,0,0,preview.width,preview.height);
+   preview.hidden=false;candidate=result;apply.disabled=false;
+   note.textContent='請確認袖口、下襬和印花完整，再套用去背。';
+   $('geminiHelp').open=false;
+   apply.scrollIntoView({block:'nearest'});
+  }catch(error){
+   if(valid())fail(error instanceof Error&&error.name==='Error'?error.message:'無法讀取圖片，請改用「選擇 PNG」。');
+  }
+ };
+ const incoming=transfer=>Array.from(transfer?.files||[]).find(f=>f.type==='image/png')||transfer?.files?.[0];
+ return new Promise(resolve=>{
+  clear();file.value='';$('geminiHelp').open=false;
+  listen(dialog,'close',()=>{
+   events.abort();serial++;file.value='';clear();dialog.classList.remove('drag');
+   resolve(current()?accepted:null);
+  });
+  listen($('geminiCancel'),'click',()=>dialog.close());
+  listen($('geminiCopy'),'click',()=>copy());
+  listen($('geminiImage'),'click',()=>copy('image'));
+  listen($('geminiText'),'click',()=>copy('text'));
+  listen($('geminiSave'),'click',async()=>{
+   try{
+    const blob=await png;
+    if(!active())return;
+    const a=document.createElement('a');
+    a.download='jiwu-original.png';a.href=URL.createObjectURL(blob);a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+   }catch{if(active())status.textContent='無法下載原圖，請關閉後重試。';}
+  });
+  listen($('geminiPick'),'click',()=>file.click());
+  listen(file,'change',()=>{
+   const chosen=file.files[0];file.value='';
+   if(chosen)void read(()=>chosen);
+  });
+  listen($('geminiPaste'),'click',()=>read(async()=>{
+   for(const item of await navigator.clipboard.read()){
+    if(item.types.includes('image/png'))return item.getType('image/png');
+   }
+  }));
+  // Capture paste and drop before the editor's original-photo handlers.
+  listen(document,'paste',event=>{
+   if(!active())return;
+   event.preventDefault();event.stopImmediatePropagation();
+   const pasted=incoming(event.clipboardData);
+   void read(()=>pasted);
+  },true);
+  listen(dialog,'dragover',event=>{event.preventDefault();dialog.classList.add('drag');});
+  listen(dialog,'dragleave',event=>{if(!dialog.contains(event.relatedTarget))dialog.classList.remove('drag');});
+  listen(document,'drop',event=>{
+   if(!active())return;
+   event.preventDefault();event.stopImmediatePropagation();dialog.classList.remove('drag');
+   const dropped=incoming(event.dataTransfer);
+   void read(()=>dropped);
+  },true);
+  listen(apply,'click',()=>{
+   if(active()&&candidate){accepted=candidate;dialog.close();}
+  });
+  dialog.showModal();
+  dialog.scrollTop=0;
+  // Copy while the editor still has focus. The permanent link also works
+  // when a browser disallows opening a new tab after an async write.
+  void copy().then(copied=>{
+   if(copied&&active()&&!serial&&document.hasFocus())window.open($('geminiOpen').href,'_blank','noopener,noreferrer');
+  });
+ });
 }
 
 async function localMask(before,subject,current){
@@ -1282,7 +1439,6 @@ async function autoCut(kind='auto',snapshot=null){
  cancelMove();
  const version=loadVersion;
  const current=()=>version===loadVersion&&window.jiwuTools?.authenticated;
- const explicit=kind==='gemini'||kind==='settings';
  const wand=kind==='wand';
  autoBusy=true;
  const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
@@ -1293,40 +1449,16 @@ async function autoCut(kind='auto',snapshot=null){
  report('正在辨識商品輪廓…');
  try{
   const before=snapshot||ctx.getImageData(0,0,canvas.width,canvas.height);
-  const subject=paleSubjectSamples(before,originalSource);
-  const pale=subject||lightProduct(before,originalSource);
-  let result,warning='',fallback='';
-  if(explicit||pale){
-   try{
-    const {configured}=await gemini('status');
-    if(!current())return;
-    let sealed;
-    if(kind==='settings'||(explicit&&!configured)){
-     const setup=await requestGeminiKey(configured);
-     if(!current())return;
-     if(!setup){report('已取消，保留原圖');return;}
-     if(setup.forget){
-      if(!confirm('清除 KidM4 上的 Gemini 金鑰？所有裝置都會改用本機去背。')){report('未變更授權');return;}
-      await gemini('forget');report('已清除 KidM4 上的 Gemini 授權');return;
-     }
-     sealed=setup.sealed;
-    }
-    if(configured||sealed){
-     report('Nano Banana 3 去背中…');
-     const mask=await geminiMask(before,sealed,current);
-     if(!current())return;
-     if(!applyCutMask(mask.result,before,pale,true))throw Error('Gemini 未保留完整輪廓');
-     result=mask.result;warning=mask.warning||'';
-    }
-   }catch(e){
-    if(!current())return;
-    if(explicit)throw e;
-    fallback=e.code==='GEMINI_SETUP'?'Gemini 金鑰需更新':'Gemini 未完成';
-   }
-  }
-  const cloud=!!result;
-  if(!cloud){
-   report((fallback?fallback+'，改用':'')+'本機去背中…');
+  let result;
+  if(kind==='web'){
+   report('等待匯回 Gemini 透明 PNG…');
+   result=await webCutout(current);
+   if(!current())return;
+   if(!result){report('已取消，保留目前圖片');return;}
+  }else{
+   const subject=paleSubjectSamples(before,originalSource);
+   const pale=subject||lightProduct(before,originalSource);
+   report('本機去背中…');
    result=await localMask(before,subject,current);
    if(!current())return;
    if(!applyCutMask(result,before,pale,false)){
@@ -1337,11 +1469,9 @@ async function autoCut(kind='auto',snapshot=null){
   ctx.putImageData(result,0,0);
   if(!wand){resetBaseline=result;baselineIsCut=true;}
   updateFinal();
-  const source=cloud?'Nano Banana 3':fallback?fallback+'，已用本機':'本機';
-  report((wand?'魔術棒完成':'自動去背完成')+'（'+source+'）'+(warning?' '+warning:''));
+  report(kind==='web'?'已套用 Gemini 透明輪廓':(wand?'魔術棒完成':'自動去背完成')+'（本機）');
  }catch(e){
-  report(e?.code==='GEMINI_SETUP'?'請按 ⚙ 更新 Gemini 金鑰，已保留原圖。':
-   '去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
+  report('去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
  }finally{
   if(version===loadVersion){
    autoBusy=false;
@@ -1637,6 +1767,7 @@ function resizeOriginalWork(w,h){
 }
 editBox.addEventListener('scroll',()=>{if(shapeMode==='move'||shapeMode==='brushMove')renderMoveSelection()});
 function cutoutShortcut(event){
+ if($('geminiDialog').open)return '';
  if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.shiftKey)return '';
  const editing=node=>node?.isContentEditable||!!node?.closest?.('input,textarea,select,[role="textbox"]');
  if(editing(event.target)||editing(document.activeElement))return '';
@@ -2376,7 +2507,7 @@ function resetAll(){
 
  [
   'restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn',
-  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','geminiSettings','uploadCutBtn','uploadOriginalBtn','resetBtn',
+  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','uploadCutBtn','uploadOriginalBtn','resetBtn',
   'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'
  ].forEach(id=>$(id).disabled=true);
 
