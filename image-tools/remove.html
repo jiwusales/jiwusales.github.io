@@ -1448,13 +1448,12 @@ async function localMask(before,subject,current){
  return work.getImageData(0,0,input.width,input.height);
 }
 
-async function autoCut(kind='auto',snapshot=null){
+async function autoCut(kind='auto'){
  if(!originalWork||autoBusy||splitUploading||drawing||!window.jiwuTools?.authenticated)return;
  if(finalTimer)updateFinal();
  cancelMove();
  const version=loadVersion;
  const current=()=>version===loadVersion&&window.jiwuTools?.authenticated;
- const wand=kind==='wand';
  autoBusy=true;
  const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
  const states=controls.map(el=>el.disabled);
@@ -1463,7 +1462,7 @@ async function autoCut(kind='auto',snapshot=null){
  const report=text=>{if(current())$('status').textContent=text;};
  report('正在辨識商品輪廓…');
  try{
-  const before=snapshot||ctx.getImageData(0,0,canvas.width,canvas.height);
+  const before=ctx.getImageData(0,0,canvas.width,canvas.height);
   let result;
   if(kind==='web'){
    report('等待匯回 Gemini 透明 PNG…');
@@ -1482,9 +1481,9 @@ async function autoCut(kind='auto',snapshot=null){
   }
   keepHistory(before);
   ctx.putImageData(result,0,0);
-  if(!wand){resetBaseline=result;baselineIsCut=true;}
+  resetBaseline=result;baselineIsCut=true;
   updateFinal();
-  report(kind==='web'?'已套用整張 Gemini 去背圖':(wand?'魔術棒完成':'自動去背完成')+'（本機）');
+  report(kind==='web'?'已套用整張 Gemini 去背圖':'自動去背完成（本機）');
  }catch(e){
   report('去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
  }finally{
@@ -1578,7 +1577,7 @@ editBox.addEventListener('pointerdown',e=>{
  if(shapeMode==='move'||shapeMode==='brushMove'){beginMove(e);return}
 
  if(shapeMode==='wand'){
-  if(magicWand(getPoint(e))==='assisted')return;
+  magicWand(getPoint(e));
   scheduleFinalUpdate(0);
   $('status').textContent='🪄 魔術棒完成（容許度 '+$('wandTolerance').value+'）';
   return;
@@ -1928,7 +1927,7 @@ function magicWand(p){
   }
  }
  const seen=new Uint8Array(w*h),stack=new Int32Array(w*h);
- let top=0,left=sx,right=sx,topEdge=sy,bottom=sy,selected=0,rim=0;
+ let top=0,left=sx,right=sx,topEdge=sy,bottom=sy;
  stack[top++]=start;seen[start]=1;
 
  const push=n=>{if(!seen[n]){seen[n]=1;stack[top++]=n}};
@@ -1941,7 +1940,6 @@ function magicWand(p){
   // The thumbnail encoder may lower alpha on its outermost pixel row or
   // column (e.g. 233 vs 255). Never cross a transparent gap or expand RGB.
   if(Math.abs(a-referenceAlpha)>tolerance&&!(eraseBackground&&a>0&&a<referenceAlpha&&onRim(x,y)))continue;
-  selected++;if(onRim(x,y))rim++;
   if(softened){
    seen[pos]=2;
    left=Math.min(left,x);right=Math.max(right,x);
@@ -1961,14 +1959,7 @@ function magicWand(p){
   if(x<w-1&&y<h-1)push(pos+w+1);
  }
 
- // Only assist an exterior background click. A tap on a print, a
- // transparent pixel, a restore gesture or a custom wand still edits locally.
- if(eraseBackground&&!softened&&tolerance===20&&Math.min(r0,g0,b0)>=215&&
-    selected>=rw*rh*.12&&rim>=(rw+rh)*.45&&
-    (lightProduct(before,originalSource)||paleSubjectSamples(before,originalSource))){
-  void autoCut('wand',before);
-  return 'assisted';
- }
+ // The wand always uses the clicked connected region, not automatic background removal.
  keepHistory(before);
  if(!softened){
   ctx.putImageData(dst,0,0);
