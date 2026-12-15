@@ -296,6 +296,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .slider-control input{width:100%;min-width:0;height:38px;margin:0;accent-color:var(--accent-ink)}
 .output-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .output-tools button{padding-inline:4px}
+.output-nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.output-nudge button{min-width:0;padding-inline:0;font-size:1.15em;border:1px solid #e1d8d0;background:#f7f3ef;color:#594938}
+.output-nudge button:disabled{opacity:.45}
 .preview-actions{display:grid;gap:var(--panel-gap);align-content:end}
 @media(min-width:961px){
  .preview-actions{min-height:calc(2 * var(--button-height) + var(--panel-gap))}
@@ -670,6 +673,12 @@ button:disabled{opacity:.52;cursor:not-allowed}
       <button id="outputSmallBtn" type="button" aria-pressed="false" title="長邊 400px，水平置中、底部留 40px">小</button>
       <button id="outputCenterBtn" type="button" aria-pressed="false" title="置中／回到對應底線">置中</button>
      </div>
+     <div class="output-nudge" role="group" aria-label="微調成品位置">
+      <button type="button" data-nudge="up" aria-label="成品上移" title="上移 5 像素" disabled>↑</button>
+      <button type="button" data-nudge="down" aria-label="成品下移" title="下移 5 像素" disabled>↓</button>
+      <button type="button" data-nudge="left" aria-label="成品左移" title="左移 5 像素" disabled>←</button>
+      <button type="button" data-nudge="right" aria-label="成品右移" title="右移 5 像素" disabled>→</button>
+     </div>
      <button id="uploadCutBtn" class="primary" type="button" disabled>上傳去背圖</button>
     </div>
    </section>
@@ -742,6 +751,9 @@ let history=[],finalTimer=0,zoomLevel=1,bgDark=false;
 let moveSelection=null,moveDrag=null,moveSelecting=false;
 let brushMask=null,brushLast=null;
 let outputColor='red',outputCentered=false;
+const outputPosition={x:0,y:0};
+const outputNudgeButtons=[...document.querySelectorAll('.output-nudge button')];
+const outputSteps={up:[0,-5],down:[0,5],left:[-5,0],right:[5,0]};
 let loadVersion=0,autoBusy=false,resetBaseline=null,baselineIsCut=false;
 
 
@@ -854,11 +866,19 @@ $('outputBlueBtn').onclick=()=>setOutputColor('blue');
 $('outputSmallBtn').onclick=()=>setOutputColor('small');
 $('outputCenterBtn').onclick=()=>{
  if(previewUpdating()||splitUploading)return;
- outputCentered=!outputCentered;refreshOutputButtons();
+ outputCentered=!!(outputPosition.x||outputPosition.y)||!outputCentered;
+ outputPosition.x=outputPosition.y=0;
+ refreshOutputButtons();
+};
+for(const button of outputNudgeButtons)button.onclick=()=>{
+ if(!finalDataUrl||previewUpdating()||splitUploading||window.jiwuTools?.busy)return;
+ const [dx,dy]=outputSteps[button.dataset.nudge];
+ outputPosition.x+=dx;outputPosition.y+=dy;
+ renderFinalPreview();
 };
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
- outputColor=color;outputCentered=false;refreshOutputButtons();
+ outputColor=color;outputCentered=false;outputPosition.x=outputPosition.y=0;refreshOutputButtons();
 }
 function refreshOutputButtons(){
  for(const [id,active] of [['outputRedBtn',outputColor==='red'],['outputBlueBtn',outputColor==='blue'],['outputSmallBtn',outputColor==='small'],['outputCenterBtn',outputCentered]]){
@@ -1474,7 +1494,7 @@ async function autoCut(kind='auto'){
  const version=loadVersion;
  const current=()=>version===loadVersion&&window.jiwuTools?.authenticated;
  autoBusy=true;
- const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
+ const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,.output-nudge button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
  const states=controls.map(el=>el.disabled);
  controls.forEach(el=>el.disabled=true);
  editBox.style.pointerEvents='none';
@@ -1510,6 +1530,7 @@ async function autoCut(kind='auto'){
    autoBusy=false;
    controls.forEach((el,i)=>el.disabled=states[i]);
    $('uploadCutBtn').disabled=!finalDataUrl||cutoutHandoffVersion===loadVersion;
+   outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl);
    $('undoBtn').disabled=!history.length;
    if(typeof paintStagedCutouts==='function')paintStagedCutouts();
    editBox.style.pointerEvents='';
@@ -2083,15 +2104,16 @@ function updateFinal(){
 }
 
 function renderFinalPreview(){
- finalDataUrl=make600Image(canvas);
+ finalDataUrl=make600Image(canvas,outputPosition);
  if(finalDataUrl)$('resultImg').src=finalDataUrl;
  else $('resultImg').removeAttribute('src');
  $('resultImg').hidden=!finalDataUrl;
  $('resultPh').style.display=finalDataUrl?'none':'block';
  $('uploadCutBtn').disabled=!finalDataUrl;
+ outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy);
 }
 
-function make600Image(source){
+function make600Image(source,position=null){
  // Inspect source pixels so downsampling cannot erase faint, thin details.
  const sw0=source.width,sh0=source.height;
  const pixels=source.getContext('2d').getImageData(0,0,sw0,sh0).data;
@@ -2126,7 +2148,12 @@ function make600Image(source){
 
  const dx=Math.round((600-dw)/2);
  const dy=alignment==='center'?Math.round((600-dh)/2):600-margin-dh;
- c.drawImage(source,x1,y1,sw,sh,dx,dy,dw,dh);
+ if(position){
+  // Keep the full padded subject inside the output so nudges cannot cut off a detail.
+  position.x=Math.max(-dx,Math.min(600-dw-dx,position.x));
+  position.y=Math.max(-dy,Math.min(600-dh-dy,position.y));
+ }
+ c.drawImage(source,x1,y1,sw,sh,dx+(position?.x||0),dy+(position?.y||0),dw,dh);
 
  return out.toDataURL('image/png');
 }
@@ -2493,6 +2520,8 @@ function resetAll(){
  if(splitUploading)return;
  clearSplitPieces();$('splitBtn').disabled=true;
  replaceTarget=null;
+ outputPosition.x=outputPosition.y=0;
+ outputNudgeButtons.forEach(button=>button.disabled=true);
  $('uploadCutBtn').textContent='上傳去背圖';
  $('uploadOriginalBtn').hidden=false;
  if($('geminiDialog').open)$('geminiDialog').close();
