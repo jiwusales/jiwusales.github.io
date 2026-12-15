@@ -79,7 +79,7 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
   if(catalog){
    sourceLoading=true;
    try{
-    const dataUrl=await catalogImageDataURL(data.sourceUrl);
+    const dataUrl=typeof data.dataUrl==='string'&&data.dataUrl.length<=15*1024*1024&&/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(data.dataUrl)?data.dataUrl:await catalogImageDataURL(data.sourceUrl);
     await onSource({dataUrl,sourceUrl:data.sourceUrl});
     sourceLoaded=true;
    }catch{sourceError('來源圖無法直接載入，可下載原圖後拖進去背工具，完成後仍會回填原卡。');}
