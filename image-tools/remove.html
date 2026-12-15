@@ -5,8 +5,8 @@
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
-<script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261215-short-upload-1" defer></script>
+<script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if((new URLSearchParams(location.search).get("auth")==="parent"&&window.opener)||(t&&Number(t.split('.')[0])>Date.now()))document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261215-editor-session" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
 <meta name="jiwu-release" content="20261213-quick-cutout-1">
@@ -729,7 +729,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge}from'./image-edit-bridge.js?v=20261215-catalog-cutout-source-2';
+import{createImageEditBridge}from'./image-edit-bridge.js?v=20261215-editor-session';
 
 const $=id=>document.getElementById(id);
 const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
@@ -1014,7 +1014,7 @@ async function handleFile(f,target=null){
  resetAll();
  replaceTarget=target;
  $('uploadCutBtn').textContent=target?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖';
- $('uploadOriginalBtn').hidden=!!target;
+ $('uploadOriginalBtn').hidden=!!target||imageEditBridge.catalog;
  const version=loadVersion;
  $('resetBtn').disabled=false;
  $('status').textContent='正在載入圖片…';

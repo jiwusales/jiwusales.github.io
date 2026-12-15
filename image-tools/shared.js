@@ -319,6 +319,7 @@ async function request(path,body){
 }
 function unlock(){document.documentElement.classList.remove('tools-restoring');authenticated=true;document.body.classList.add('tools-authenticated');window.dispatchEvent(new Event('tools-ready'));}
 window.jiwuTools={request,get authenticated(){return authenticated},get busy(){return busy}};
+window.dispatchEvent(new Event('tools-initialized'));
 document.querySelectorAll('.tool-header a').forEach(a=>{if(new URL(a.href).pathname===location.pathname||(location.pathname.endsWith('/')&&a.pathname.endsWith('/index.html')))a.setAttribute('aria-current','page');});
 const forgetGitHub=document.getElementById('forgetGitHub');
 if(forgetGitHub)forgetGitHub.onclick=async()=>{
@@ -345,5 +346,7 @@ document.getElementById('toolLoginForm').onsubmit=async e=>{
  e.preventDefault();const input=document.getElementById('toolPassword'),button=e.target.querySelector('button');button.disabled=true;error.textContent='登入中…';
  try{const data=await admin('authLogin',{password:input.value,trusted:false});token=data.token;sessionStorage.setItem(KEY,token);input.value='';error.textContent='';unlock();}catch(e){error.textContent=e.message;}finally{button.disabled=false;}
 };
-if(token)admin('authCheck',{token}).then(unlock).catch(e=>lock(e.message));
+if(new URLSearchParams(location.search).get('auth')==='parent'&&window.opener){
+ setTimeout(()=>{if(!document.body.classList.contains('tools-authenticated'))document.documentElement.classList.remove('tools-restoring');},8000);
+}else if(token)admin('authCheck',{token}).then(unlock).catch(e=>lock(e.message));
 })();
