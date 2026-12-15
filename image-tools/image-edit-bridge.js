@@ -13,11 +13,37 @@ export function isProductEditorOrigin(value){
  }catch{return false;}
 }
 
+const catalogOrigin='https://jiwu-catalog-admin.jiwusales.workers.dev';
+async function catalogImageDataURL(value){
+ const url=new URL(value);
+ if(url.protocol!=='https:'||url.username||url.password)throw Error('圖片需使用 HTTPS 網址。');
+ const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)});
+ if(!response.ok||!response.body)throw Error('無法讀取來源圖。');
+ const max=10*1024*1024;
+ if(Number(response.headers.get('Content-Length'))>max)throw Error('來源圖超過 10 MB。');
+ const mime=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
+ if(!/^image\/(png|jpeg|jpg|webp|gif|avif)$/.test(mime))throw Error('來源不是支援的圖片。');
+ const reader=response.body.getReader(),parts=[];
+ let total=0;
+ try{
+  for(;;){
+   const {done,value}=await reader.read();if(done)break;
+   total+=value.byteLength;if(total>max){void reader.cancel();throw Error('來源圖超過 10 MB。');}
+   parts.push(value);
+  }
+ }finally{reader.releaseLock();}
+ return new Promise((resolve,reject)=>{
+  const fileReader=new FileReader();
+  fileReader.onload=()=>resolve(fileReader.result);fileReader.onerror=reject;
+  fileReader.readAsDataURL(new Blob(parts,{type:mime}));
+ });
+}
 export function createImageEditBridge({onSource,onError,onApplied},root=window){
  const params=new URLSearchParams(root.location.search);
  let requestId=params.get('request')||'',parentOrigin=params.get('parentOrigin')||'';
  const opener=root.opener;
- const active=params.get('edit')==='launch'&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&isProductEditorOrigin(parentOrigin)&&!!opener;
+ const catalog=params.get('edit')==='catalog'&&parentOrigin===catalogOrigin;
+ const active=(catalog||params.get('edit')==='launch'&&isProductEditorOrigin(parentOrigin))&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&!!opener;
  let sourceLoading=false,sourceLoaded=false,resultUrl='',pendingUpload=null;
  function post(type,extra={},id=requestId){
   if(!active)return false;
@@ -33,7 +59,7 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
   const data=event.data;
   if(!data||typeof data!=='object'||data.requestId!==requestId)return;
   if(data.type==='jiwu-image-edit-switch'){
-   if(sourceLoading||pendingUpload||typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
+   if(catalog||sourceLoading||pendingUpload||typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
    requestId=data.nextRequestId;sourceLoaded=false;resultUrl='';
    ready();return;
   }
@@ -46,10 +72,20 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
    return;
   }
   if(data.type==='jiwu-image-edit-error'){
-   if(!sourceLoaded&&!sourceLoading&&typeof data.message==='string')onError(data.message.slice(0,300));
+   if((catalog||!sourceLoaded&&!sourceLoading)&&typeof data.message==='string')onError(data.message.slice(0,300));
    return;
   }
   if(data.type!=='jiwu-image-edit-source'||sourceLoaded||sourceLoading||!root.jiwuTools?.authenticated)return;
+  if(catalog){
+   sourceLoading=true;
+   try{
+    const dataUrl=await catalogImageDataURL(data.sourceUrl);
+    await onSource({dataUrl,sourceUrl:data.sourceUrl});
+    sourceLoaded=true;
+   }catch{sourceError('來源圖無法直接載入，可下載原圖後拖進去背工具，完成後仍會回填原卡。');}
+   finally{sourceLoading=false;}
+   return;
+  }
   if(typeof data.dataUrl!=='string'||data.dataUrl.length>15*1024*1024||!/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(data.dataUrl)){
    sourceError('商品圖片資料不正確，請回後台重新點選去背');return;
   }
@@ -63,8 +99,9 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
  ready();
  return Object.freeze({
   active,
+  catalog,
   async backgroundTicket(){
-   if(!active||!sourceLoaded||pendingUpload)return null;
+   if(catalog||!active||!sourceLoaded||pendingUpload)return null;
    const id=requestId;
    const accepted=await new Promise(resolve=>{
     const timeout=setTimeout(()=>{pendingUpload=null;resolve(false);},2500);
@@ -77,7 +114,7 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
    }):null;
   },
   publish(url){
-   if(!active||!sourceLoaded)return false;
+   if(!active||(!catalog&&!sourceLoaded))return false;
    try{const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.username||parsed.password)return false;}catch{return false;}
    resultUrl=url;
    return post('jiwu-image-edit-result',{url});

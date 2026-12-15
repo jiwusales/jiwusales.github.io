@@ -729,7 +729,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge}from'./image-edit-bridge.js?v=20261211-background-cutout';
+import{createImageEditBridge}from'./image-edit-bridge.js?v=20261215-catalog-cutout';
 
 const $=id=>document.getElementById(id);
 const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
@@ -2614,7 +2614,11 @@ const imageEditBridge=createImageEditBridge({
   $('status').textContent='已載入商品圖片，完成後按「上傳並回填商品圖片」';
  },
  onError(message){$('status').textContent='❌ '+message;},
- onApplied(url){if($('url').value===url)$('status').textContent='✔ 已回填商品圖片，請回後台按「確定」儲存';}
+ onApplied(url){
+  if($('url').value!==url)return;
+  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回原視窗按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
+  if(imageEditBridge.catalog)window.close();
+ }
 });
 
 new ResizeObserver(()=>{
