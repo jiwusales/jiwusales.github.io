@@ -193,6 +193,26 @@ button:disabled{opacity:.52;cursor:not-allowed}
  background-size:12px 12px;
 }
 .imgbox.dark-check{background:#4a4a4a}
+/* Preview-only center guides: never part of the generated 600×600 image. */
+#resultBox:has(>#resultImg:not([hidden]))::before,
+#resultBox:has(>#resultImg:not([hidden]))::after{
+ content:"";
+ position:absolute;
+ z-index:1;
+ pointer-events:none;
+ border-color:#374866ab;
+ filter:drop-shadow(0 0 1px #fff);
+}
+#resultBox:has(>#resultImg:not([hidden]))::before{
+ left:0;right:0;top:50%;
+ border-top:1px dashed #374866ab;
+ transform:translateY(-50%);
+}
+#resultBox:has(>#resultImg:not([hidden]))::after{
+ top:0;bottom:0;left:50%;
+ border-left:1px dashed #374866ab;
+ transform:translateX(-50%);
+}
 .preview-frame .imgbox{
  display:grid;
  place-items:center;
@@ -930,7 +950,6 @@ $('bgCheckBtn').onclick=()=>{
  $('bgCheckBtn').setAttribute('aria-pressed',String(bgDark));
  editBox.classList.toggle('dark-check',bgDark);
  selectionRect.style.borderColor=bgDark?'#d3d3d3':'';
- $('resultBox').classList.toggle('dark-check',bgDark);
 };
 
 /* 筆刷大小 */
