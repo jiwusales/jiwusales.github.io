@@ -1831,6 +1831,18 @@ function cutoutShortcut(event){
  return {b:'shapeCircleBtn',v:'shapeBoxBtn',w:'shapeWandBtn',escape:'clearSelectionBtn'}[key]||'';
 }
 document.addEventListener('keydown',event=>{
+ const catalogUpload=imageEditBridge.catalog&&event.metaKey&&event.shiftKey&&!event.ctrlKey&&!event.altKey&&
+  (event.code==='KeyS'||String(event.key||'').toLowerCase()==='s');
+ if(catalogUpload&&!event.defaultPrevented&&!event.isComposing&&!document.querySelector('dialog[open]')){
+  const editing=node=>node?.isContentEditable||!!node?.closest?.('input:not([type="range"]),textarea,select,[role="textbox"]');
+  if(editing(event.target)||editing(document.activeElement))return;
+  event.preventDefault();
+  if(event.repeat||drawing||autoBusy||splitUploading||!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
+  if(finalTimer)updateFinal();
+  const button=$('uploadCutBtn');
+  if(!button.disabled&&finalDataUrl)button.click();
+  return;
+ }
  const id=cutoutShortcut(event);
  if(!id)return;
  const button=$(id);
@@ -2620,6 +2632,11 @@ const imageEditBridge=createImageEditBridge({
   if(imageEditBridge.catalog)window.close();
  }
 });
+
+if(imageEditBridge.catalog){
+ $('uploadCutBtn').setAttribute('aria-keyshortcuts','Meta+Shift+S');
+ $('uploadCutBtn').title='上傳並回填商品圖片（⌘⇧S）';
+}
 
 new ResizeObserver(()=>{
  requestAnimationFrame(()=>{
