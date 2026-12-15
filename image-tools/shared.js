@@ -212,11 +212,14 @@ const launchGitHubImages=(()=>{
    try{popup.close();}catch{}
   }
  }
- function valid(result,options){
+ function valid(result,options,stamp){
   if(!result||typeof result.path!=='string'||!/^[0-9a-f]{40}$/.test(result.sha))return false;
   if(options.path!=null){
    if(result.path!==options.path||!/^(images|images_1350)\/[^/\\\x00-\x1f]+\.(?:png|jpe?g|gif|webp)$/i.test(result.path))return false;
-  }else if(!/^images\/jwimg_\d{8}_\d{6}_[0-9a-f]{40}\.(png|jpg|webp)$/.test(result.path)||!result.path.includes('_'+result.sha+'.'))return false;
+  }else{
+   const name=/^images\/jwimg_(\d{8}_\d{6})(?:_([0-9a-f]{8}|[0-9a-f]{16}|[0-9a-f]{40}))?\.(png|jpg|webp)$/.exec(result.path);
+   if(!name||name[1]!==stamp||(name[2]&&!result.sha.startsWith(name[2])))return false;
+  }
   const expected=raw+result.path.split('/').map(encodeURIComponent).join('/');
   return result.url===expected||!!options.path&&result.url===expected+'?v='+result.sha;
  }
@@ -258,7 +261,7 @@ const launchGitHubImages=(()=>{
      }else params.dataUrl=dataUrl;
      const reply=await upload(params);
      check();
-     if(!reply?.ok||!valid(reply.result,options))throw Error('GitHub 回傳的圖片網址無效。');
+     if(!reply?.ok||!valid(reply.result,options,stamp))throw Error('GitHub 回傳的圖片網址無效。');
      if(reply.warning&&!warned){
       warned=true;
       window.alert('圖片已上傳，但 M4 未能保存授權。');
