@@ -297,7 +297,8 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .output-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .output-tools button{padding-inline:4px}
 .output-nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.output-nudge button{min-width:0;padding-inline:0;font-size:1.15em;border:1px solid #e1d8d0;background:#f7f3ef;color:#594938}
+.workspace .output-nudge button{min-width:0;padding-inline:0;font-size:1.15em;border-color:transparent;background:transparent;color:#594938}
+.workspace .output-nudge button:is(:active,.touch-pressed):not(:disabled){background:transparent;color:#594938;opacity:.65}
 .output-nudge button:disabled{opacity:.45}
 .preview-actions{display:grid;gap:var(--panel-gap);align-content:end}
 @media(min-width:961px){
