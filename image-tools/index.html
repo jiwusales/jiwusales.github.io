@@ -90,17 +90,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 #ji-img .ji-filters select,#ji-img .ji-filters button{height:34px;font-size:13px}
 #ji-img .ji-filters button{padding:0}
 #ji-img .ji-gallery{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 9px}
-#ji-img .ji-entry{padding:5px;container-type:inline-size;border:1px solid var(--ji-line);border-radius:10px;display:flex;flex-direction:column;background:var(--ji-panel)}
+#ji-img .ji-entry{position:relative;padding:5px;container-type:inline-size;border:1px solid var(--ji-line);border-radius:10px;display:flex;flex-direction:column;background:var(--ji-panel)}
 #ji-img .ji-shot{width:100%;aspect-ratio:1;display:flex;position:relative;align-items:center;justify-content:center;padding:0;overflow:hidden;background:white;border-radius:6px}
 #ji-img .ji-shot img{width:100%;height:100%;display:block;object-fit:contain}
 #ji-img .ji-shot:hover img{filter:brightness(.96)}
 #ji-img .ji-entry strong{font-size:12px;font-weight:550;color:var(--ji-ink);line-height:1.4;margin:6px 1px 1px;white-space:normal;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #ji-img .ji-entry time{overflow:hidden;text-overflow:ellipsis;display:block;font:11px/1.4 -apple-system,sans-serif;font-variant-numeric:tabular-nums;color:var(--ji-sub);margin:0 1px 7px;white-space:nowrap}
-#ji-img .ji-actions{display:grid;grid-template-columns:1fr 1fr 22px;gap:3px;margin-top:auto}
+#ji-img .ji-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:auto}
 #ji-img .ji-actions button{height:27px;font-size:11px;line-height:1.1;padding:0;border-radius:6px}
-#ji-img .ji-actions button:last-child{background:transparent;color:var(--ji-danger)}
-#ji-img .ji-actions svg{width:14px;height:14px}
-#ji-img .ji-actions button:last-child:not(:has(svg))::after{content:'×';font-size:17px}
+#ji-img .ji-delete{position:absolute;top:5px;left:5px;z-index:1;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:var(--ji-danger);color:#fff}
+#ji-img .ji-delete svg{width:16px;height:16px;pointer-events:none}
+#ji-img .ji-delete:active:not(:disabled){opacity:.75}
 #ji-img .ji-note{font-size:13px;color:var(--ji-sub);text-align:center;padding:36px 0}
 @container jiwu (max-width:947px){
  #ji-img .ji-gallery{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -112,7 +112,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  #ji-img .ji-section{padding:14px 12px;border-radius:13px}
  #ji-img .ji-body{padding:12px;gap:12px}
  #ji-img .ji-gallery{gap:9px 6px}
- #ji-img .ji-actions{grid-template-columns:1fr 1fr 18px;gap:2px}
+ #ji-img .ji-actions{gap:2px}
  #ji-img .ji-entry{padding:4px}
 }
 @container jiwu (max-width:650px){
@@ -143,7 +143,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
  #ji-img .ji-drop svg{grid-row:span 2;margin:0}
  #ji-img .ji-entry strong{font-size:11px}
  #ji-img h2{font-size:16px}
- #ji-img .ji-actions{grid-template-columns:1fr 1fr 17px}
 }
 @container jiwu (max-width:387px){
  #ji-img .ji-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -293,12 +292,12 @@ body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-fami
  </div></main>
 <template id="ji-entry">
  <article class="ji-entry">
+  <button class="ji-delete" type="button" data-act="delete" title="刪除圖片" aria-label="刪除圖片"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button class="ji-shot"><img alt=""></button>
   <strong></strong><time></time>
   <div class="ji-actions">
    <button class="ji-main" data-act="copy">複製</button>
    <button data-act="edit">編輯</button>
-   <button data-act="delete" title="刪除" aria-label="刪除"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>
   </div>
  </article>
 </template>
@@ -644,7 +643,7 @@ async function copyUrl(){
   };
   del.setAttribute('aria-label','刪除 '+item.name);
   del.onclick=async()=>{
-   if(!confirm('確定刪除「'+item.name+'」？刪除後此圖片網址將無法繼續使用。'))return;
+   if(del.disabled)return;
    del.disabled=true;
    try{
     await window.jiwuTools.request('/delete',{path:item.path,sha:item.sha});
