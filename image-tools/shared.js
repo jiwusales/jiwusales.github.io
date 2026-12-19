@@ -72,7 +72,8 @@ async function admin(action,params={}){
 }
 // Only authenticated reads can use the public repository. Never forward request headers or search terms.
 const rawImages='https://raw.githubusercontent.com/jiwusales/imgh/main/';
-const publicTree='https://api.github.com/repos/jiwusales/imgh/git/trees/main?recursive=1';
+const publicRepo='https://api.github.com/repos/jiwusales/imgh';
+const rawRepo='https://raw.githubusercontent.com/jiwusales/imgh/';
 const blobID=/^[a-f0-9]{40}$/i;
 const imagePath=path=>typeof path==='string'&&/^(images|images_1350)\/.+\.(png|jpe?g|webp|gif)$/i.test(path)&&
  path.split('/').every(part=>part&&part!=='.'&&part!=='..'&&!/[\\\0-\x1f\x7f]/.test(part));
@@ -93,18 +94,22 @@ async function readImageList(refresh){
  if(pendingList)return pendingList;
  if(publicList&&!refresh&&Date.now()-publicReadAt<120000)return publicList;
  pendingList=(async()=>{
-  const tree=await (await publicGet(publicTree)).json();
+  // Read the list and its thumbnails from the same immutable GitHub commit.
+  const ref=await (await publicGet(publicRepo+'/git/ref/heads/main?jiwu_refresh='+Date.now())).json();
+  const revision=ref.object?.sha;
+  if(!blobID.test(revision||''))throw Error('無法取得圖庫最新版本，請重新查詢');
+  const tree=await (await publicGet(publicRepo+'/git/trees/'+revision+'?recursive=1')).json();
   if(tree.truncated||!Array.isArray(tree.tree))throw Error('無法取得完整的圖片清單');
   const index=tree.tree.find(entry=>entry.type==='blob'&&entry.path==='.jiwu-image-index.json');
   const query=blobID.test(index?.sha)?'?v='+index.sha:'';
-  const {dates}=await (await publicGet(rawImages+'.jiwu-image-index.json'+query)).json();
+  const {dates}=await (await publicGet(rawRepo+revision+'/.jiwu-image-index.json'+query)).json();
   if(!dates||typeof dates!=='object')throw Error('暫時無法讀取圖片日期');
   const items=[];
   for(const {type,path,sha} of tree.tree){
    if(type!=='blob'||!imagePath(path)||!blobID.test(sha))continue;
    const name=path.split('/').pop(),folder=path.split('/')[0];
    const date=/^20\d{2}-\d{2}-\d{2}$/.test(dates[path])?dates[path]:fileDate(name);
-   items.push({name,folder,path,sha,date,url:window.jiwuImageURL(rawURL(path))});
+   items.push({name,folder,path,sha,date,revision,url:window.jiwuImageURL(rawURL(path))});
   }
   items.sort((a,b)=>b.date.localeCompare(a.date)||b.name.localeCompare(a.name));
   publicReadAt=Date.now();
@@ -121,9 +126,14 @@ async function publicHistory(body){
  const list=catalog.filter(x=>(!date||x.date===date)&&(folder==='all'||x.folder===folder)&&(!query||x.name.toLowerCase().includes(query)));
  return {items:list.slice((page-1)*pageSize,page*pageSize),total:list.length,page,pageSize};
 }
-async function publicSource({path,sha}){
+async function publicSource({path,sha,revision}){
  if(!imagePath(path)||path.split('/').length!==2||typeof sha!=='string'||!blobID.test(sha))throw Error('圖片資料不正確，請重新查詢');
- const res=await publicGet(rawURL(path)+'?v='+sha);
+ if(!blobID.test(revision||'')){
+  const item=(await readImageList(true)).find(entry=>entry.path===path);
+  if(!item)throw Error('找不到圖片，請回圖片記錄重新選取');
+  sha=item.sha;revision=item.revision;
+ }
+ const res=await publicGet(rawRepo+revision+'/'+path.split('/').map(encodeURIComponent).join('/'));
  const bytes=await res.arrayBuffer();
  const header=String.fromCharCode(...new Uint8Array(bytes,0,Math.min(12,bytes.byteLength)));
  const type=header.startsWith('\x89PNG\r\n\x1a\n')?'png':header.startsWith('\xff\xd8\xff')?'jpeg':
