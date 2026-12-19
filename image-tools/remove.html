@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261215-editor-session" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261213-quick-cutout-1">
+<meta name="jiwu-release" content="20261220-split-sidebar-1">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -500,6 +500,24 @@ button:disabled{opacity:.52;cursor:not-allowed}
  #geminiDialog .web-actions{gap:5px}
 }
 </style>
+<style>
+.preview.with-splits{grid-template-columns:clamp(158px,14vw,216px) minmax(0,1fr) clamp(218px,23vw,340px);grid-template-areas:"split editor original" "split editor result"}
+.preview .split-results:not([hidden]){grid-area:split;display:grid;margin:0;width:auto;height:auto;min-width:0;min-height:0;padding:10px;grid-template-rows:auto minmax(0,1fr) auto}
+.split-heading{gap:0 4px}.split-heading h3{flex:1 0 100%;margin:0 0 4px}.split-heading button,.split-pager button{min-height:27px;font-size:12px;padding:2px 3px}
+.split-grid{min-height:0;overflow:auto}
+.split-card{grid-template-rows:auto minmax(0,1fr) auto}.split-card label{min-height:19px}
+.split-card.is-selected{background:#f8f3ed;border-color:#ac9278}
+.workspace .split-image{display:grid;place-items:center;min-height:0;width:100%;height:100%;padding:0;background:transparent;border:0}
+.split-image img{background-color:#f9f9fd;background-image:conic-gradient(#e6e7f1 25%,transparent 0 50%,#e6e7f1 0 75%,transparent 0);background-size:12px 12px}
+.split-card .split-actions :is(button,a){min-height:25px;padding-block:2px;font-size:11px}
+.split-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+.split-footer .status:empty{display:none}.split-footer .status{font-size:11px}
+.split-pager{justify-content:space-between;margin:0}
+#uploadAllSplitBtn{display:block;width:100%;font-weight:700;background:#654f3d;color:white;border-color:#654f3d}
+.preview .split-results[hidden],[hidden]{display:none!important}
+
+@media(max-width:960px){.preview.with-splits{grid-template-columns:minmax(115px,26vw) minmax(0,1fr);grid-template-areas:"split current";grid-template-rows:minmax(0,1fr);gap:6px}.preview .split-results:not([hidden]){padding:6px}.split-card .split-actions{display:none}.split-heading h3{font-size:13px}}
+</style>
 </head>
 
 <body class="remove-page">
@@ -574,7 +592,26 @@ button:disabled{opacity:.52;cursor:not-allowed}
    <button id="tabResult" type="button" role="tab" aria-selected="false" aria-controls="panelResult" tabindex="-1">③ 成品</button>
   </div>
 
-  <div class="preview">
+  <div class="preview" id="previewLayout">
+ <aside id="splitResults" class="split-results panel" aria-labelledby="splitTitle" hidden>
+  <div class="split-heading">
+   <h3 id="splitTitle">拆分結果</h3>
+   <button id="mergeSplitBtn" type="button">合併勾選</button>
+   <button id="closeSplitBtn" type="button">返回修補</button>
+  </div>
+  <p class="split-empty" id="splitEmpty" role="status" hidden></p>
+  <div id="splitGrid" class="split-grid"></div>
+  <footer class="split-footer">
+   <p class="status" id="splitStatus" role="status"></p>
+   <button id="resetSplitBtn" type="button" hidden>重新拆圖</button>
+   <nav class="split-pager" id="splitPager" aria-label="拆分結果分頁" hidden>
+    <button id="splitPrev" type="button">上一頁</button>
+    <span id="splitPageNumber" aria-live="polite"></span>
+    <button id="splitNext" type="button">下一頁</button>
+   </nav>
+   <button id="uploadAllSplitBtn" class="primary" type="button">全部上傳</button>
+  </footer>
+ </aside>
    <section class="panel editor-panel mobile-active" id="panelEdit" aria-labelledby="editTitle">
     <header class="editor-head">
      <div class="editor-heading" id="editorHeading">
@@ -686,25 +723,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
   </div>
  </div>
 
- <dialog id="splitResults" class="split-results" aria-labelledby="splitTitle">
-  <div class="split-heading">
-   <h3 id="splitTitle">拆分結果</h3>
-   <button id="uploadAllSplitBtn" type="button">全部上傳</button>
-   <button id="mergeSplitBtn" type="button">合併勾選</button>
-   <button id="closeSplitBtn" type="button" autofocus>返回修補</button>
-  </div>
-  <p class="split-empty" id="splitEmpty" role="status" hidden></p>
-  <div id="splitGrid" class="split-grid"></div>
-  <footer class="split-footer">
-   <p class="status" id="splitStatus" role="status"></p>
-   <button id="resetSplitBtn" type="button" hidden>重新拆圖</button>
-   <nav class="split-pager" id="splitPager" aria-label="拆分結果分頁" hidden>
-    <button id="splitPrev" type="button">上一頁</button>
-    <span id="splitPageNumber" aria-live="polite"></span>
-    <button id="splitNext" type="button">下一頁</button>
-   </nav>
-  </footer>
- </dialog>
+
 </main>
 
 <script>
@@ -742,7 +761,9 @@ const VISIBLE_ALPHA=10;
 const editScale=()=>canvas.width/600;
 
 let splitPieces=[],splitPreviewActive=false,splitUploading=false,splitPreviewError='';
-let splitPage=0,splitColumns=1,splitRows=1;
+let splitPage=0,splitColumns=1,splitRows=3,selectedSplit=null;
+function showSplit(open){splitResults.hidden=!open;$('previewLayout').classList.toggle('with-splits',open);}
+function closeSplit(){if(splitUploading)return;showSplit(false);splitPreviewActive=false;selectedSplit=null;if(originalWork)refreshOutputButtons();}
 let replaceTarget=null;
 let originalDataUrl='',finalDataUrl='',originalSource=null,removedSource=null,originalWork=null;
 let panning=false,panStart=null;
@@ -845,7 +866,7 @@ $('closeGemini').onclick=()=>$('geminiDialog').close();
 $('splitBtn').onclick=splitCurrent;
 $('uploadAllSplitBtn').onclick=()=>uploadSplitPieces(splitPieces);
 $('mergeSplitBtn').onclick=mergeSplitPieces;
-$('closeSplitBtn').onclick=()=>splitResults.close();
+$('closeSplitBtn').onclick=()=>closeSplit();
 $('resetSplitBtn').onclick=()=>{
  splitPage=0;
  refreshSplitPreview(false);
@@ -853,11 +874,7 @@ $('resetSplitBtn').onclick=()=>{
 };
 $('splitPrev').onclick=()=>{splitPage--;renderSplitPage()};
 $('splitNext').onclick=()=>{splitPage++;renderSplitPage()};
-splitResults.addEventListener('cancel',e=>{if(splitUploading)e.preventDefault()});
-new ResizeObserver(()=>{
- if(splitResults.open)fitSplitGrid();
-}).observe(splitGrid);
-$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading)upload(finalDataUrl)};
+$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading){if(selectedSplit)uploadSplitPieces([selectedSplit]);else upload(finalDataUrl)}};
 $('uploadOriginalBtn').onclick=()=>upload(originalDataUrl);
 $('resetBtn').onclick=resetAll;
 $('copyBtn').onclick=()=>copyUrl($('url').value);
@@ -867,6 +884,7 @@ $('outputBlueBtn').onclick=()=>setOutputColor('blue');
 $('outputSmallBtn').onclick=()=>setOutputColor('small');
 $('outputCenterBtn').onclick=()=>{
  if(previewUpdating()||splitUploading)return;
+ if(selectedSplit){const pos=selectedSplit.position??={x:0,y:0};selectedSplit.centered=!!(pos.x||pos.y)||!(selectedSplit.centered??outputCentered);pos.x=pos.y=0;refreshOutputButtons();return;}
  outputCentered=!!(outputPosition.x||outputPosition.y)||!outputCentered;
  outputPosition.x=outputPosition.y=0;
  refreshOutputButtons();
@@ -874,17 +892,23 @@ $('outputCenterBtn').onclick=()=>{
 for(const button of outputNudgeButtons)button.onclick=()=>{
  if(!finalDataUrl||previewUpdating()||splitUploading||window.jiwuTools?.busy)return;
  const [dx,dy]=outputSteps[button.dataset.nudge];
- outputPosition.x+=dx;outputPosition.y+=dy;
- renderFinalPreview();
+ const position=selectedSplit?(selectedSplit.position??={x:0,y:0}):outputPosition;
+ position.x+=dx;position.y+=dy;
+ renderFinalPreview();if(selectedSplit){splitStatus.textContent='';renderSplitPieces();}
 };
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
+ if(selectedSplit){selectedSplit.color=color;selectedSplit.centered=false;selectedSplit.position={x:0,y:0};refreshOutputButtons();return;}
  outputColor=color;outputCentered=false;outputPosition.x=outputPosition.y=0;refreshOutputButtons();
 }
-function refreshOutputButtons(){
- for(const [id,active] of [['outputRedBtn',outputColor==='red'],['outputBlueBtn',outputColor==='blue'],['outputSmallBtn',outputColor==='small'],['outputCenterBtn',outputCentered]]){
+function paintOutputButtons(){
+ const color=selectedSplit?.color??outputColor,centered=selectedSplit?.centered??outputCentered;
+ for(const [id,active] of [['outputRedBtn',color==='red'],['outputBlueBtn',color==='blue'],['outputSmallBtn',color==='small'],['outputCenterBtn',centered]]){
   $(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));
  }
+}
+function refreshOutputButtons(){
+ paintOutputButtons();
  if(originalWork)renderFinalPreview();
  renderSplitPieces();
 }
@@ -1008,7 +1032,7 @@ if(window.jiwuTools?.authenticated)loadHistoryImage();
 
 /* 載入 */
 async function handleFile(f,target=null){
- if(splitResults.open||splitUploading)return;
+ if(splitUploading)return;
  if(!window.jiwuTools?.authenticated||(!imageEditBridge.active&&window.jiwuTools.busy))return;
  if(!f||!f.type.startsWith('image/'))return $('status').textContent='❌ 請選擇圖片檔';
  resetAll();
@@ -2117,16 +2141,21 @@ function updateFinal(){
 }
 
 function renderFinalPreview(){
- finalDataUrl=make600Image(canvas,outputPosition);
+ if(selectedSplit&&splitPreviewActive){
+  finalDataUrl=make600Image(selectedSplit.source,selectedSplit.position??={x:0,y:0},selectedSplit.color??outputColor,selectedSplit.centered??outputCentered);
+ }else finalDataUrl=make600Image(canvas,outputPosition);
+ paintOutputButtons();
+ $('resultTitle').textContent=selectedSplit?'③ 成品｜第 '+(splitPieces.indexOf(selectedSplit)+1)+' 張':'③ 成品';
+ $('uploadCutBtn').textContent=selectedSplit?(splitUploadUrl(selectedSplit)?'這張已上傳':'上傳這張'):replaceTarget?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖';
  if(finalDataUrl)$('resultImg').src=finalDataUrl;
  else $('resultImg').removeAttribute('src');
  $('resultImg').hidden=!finalDataUrl;
  $('resultPh').style.display=finalDataUrl?'none':'block';
- $('uploadCutBtn').disabled=!finalDataUrl;
+ $('uploadCutBtn').disabled=!finalDataUrl||!!(selectedSplit&&splitUploadUrl(selectedSplit));
  outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy);
 }
 
-function make600Image(source,position=null){
+function make600Image(source,position=null,color=outputColor,centered=outputCentered){
  // Inspect source pixels so downsampling cannot erase faint, thin details.
  const sw0=source.width,sh0=source.height;
  const pixels=source.getContext('2d').getImageData(0,0,sw0,sh0).data;
@@ -2147,9 +2176,9 @@ function make600Image(source,position=null){
  const x2=Math.min(sw0,maxX+1+pad);
  const y2=Math.min(sh0,maxY+1+pad);
  const sw=x2-x1,sh=y2-y1;
- const longSide=outputColor==='small'?400:outputColor==='blue'?560:520;
- const alignment=outputCentered?'center':outputColor;
- const margin=outputColor==='small'?40:outputColor==='blue'?20:40;
+ const longSide=color==='small'?400:color==='blue'?560:520;
+ const alignment=centered?'center':color;
+ const margin=color==='small'?40:color==='blue'?20:40;
  const scale=longSide/Math.max(sw,sh);
  const dw=Math.round(sw*scale),dh=Math.round(sh*scale);
 
@@ -2175,14 +2204,15 @@ function make600Image(source,position=null){
 function clearSplitPieces(){
  splitPreviewActive=false;splitPreviewError='';splitPieces=[];
  splitPage=0;splitStatus.textContent='';
- splitGrid.replaceChildren();splitResults.close();
+ splitGrid.replaceChildren();showSplit(false);selectedSplit=null;
 }
 function splitCurrent(){
- if(!originalWork||autoBusy||splitUploading||drawing||splitResults.open)return;
+ if(!originalWork||autoBusy||splitUploading||drawing)return;
+ if(!splitResults.hidden){closeSplit();return;}
  cancelMove();
  splitPreviewActive=true;
  splitStatus.textContent='';
- splitResults.showModal();
+ showSplit(true);
  updateFinal();
  fitSplitGrid();
 }
@@ -2284,23 +2314,26 @@ function refreshSplitPreview(preserveMerges=true){
    if(!previous)continue;
    piece.checked=previous.checked;
    // An upload is valid only for the exact image and output settings.
-   if(previous.uploads&&sameSplitPixels(previous,piece))piece.uploads=previous.uploads;
+   if(sameSplitPixels(previous,piece)){piece.uploads=previous.uploads;piece.position=previous.position;piece.color=previous.color;piece.centered=previous.centered;}
+   if(previous===selectedSplit)selectedSplit=piece;
   }
   splitPieces=pieces;
+  if(!pieces.includes(selectedSplit))selectedSplit=pieces[0]||null;
+  renderFinalPreview();
   splitPreviewError='';
   renderSplitPieces();
  }catch(e){
   console.error(e);
-  splitPieces=[];
+  splitPieces=[];selectedSplit=null;renderFinalPreview();
   splitPreviewError='無法更新拆分預覽：'+e.message;
   renderSplitPieces();
  }
 }
-function splitOutputKey(){return outputColor+':'+outputCentered}
-function splitUploadUrl(piece){return piece.uploads?.[splitOutputKey()]||''}
+function splitOutputKey(piece){return [piece.color??outputColor,piece.centered??outputCentered,piece.position?.x||0,piece.position?.y||0].join(':')}
+function splitUploadUrl(piece){return piece.uploads?.[splitOutputKey(piece)]||''}
 function renderSplitPieces(){
  if(!splitPreviewActive)return;
- for(const piece of splitPieces)piece.previewData=make600Image(piece.source);
+ for(const piece of splitPieces)piece.previewData=make600Image(piece.source,piece.position??={x:0,y:0},piece.color??outputColor,piece.centered??outputCentered);
  $('splitEmpty').hidden=splitPieces.length>0;
  $('splitEmpty').textContent=splitPieces.length?'':splitPreviewError||'目前沒有可拆分的商品';
  $('splitTitle').textContent='拆分結果 · '+splitPieces.length+' 張';
@@ -2312,8 +2345,7 @@ function renderSplitPieces(){
  renderSplitPage();
 }
 function fitSplitGrid(){
- const columns=Math.max(1,Math.floor((splitGrid.clientWidth+8)/158));
- const rows=Math.max(1,Math.floor((splitGrid.clientHeight+8)/172));
+ const columns=1,rows=3;
  if(columns===splitColumns&&rows===splitRows)return;
  const firstIndex=splitPage*splitColumns*splitRows;
  splitColumns=columns;splitRows=rows;
@@ -2341,7 +2373,9 @@ function renderSplitPage(){
   check.checked=!!piece.checked;check.disabled=splitUploading;
   check.onchange=()=>{piece.checked=check.checked};
   label.append(check,document.createTextNode('第 '+(i+1)+' 張'));
-  const preview=document.createElement('div');preview.className='split-image';
+  const preview=document.createElement('button');preview.type='button';preview.className='split-image';preview.setAttribute('aria-label','在③成品區調整第 '+(i+1)+' 張');preview.setAttribute('aria-pressed',String(piece===selectedSplit));preview.disabled=splitUploading;
+  card.classList.toggle('is-selected',piece===selectedSplit);
+  preview.onclick=()=>{selectedSplit=piece;selectPreview('Result');renderFinalPreview();renderSplitPage();splitGrid.querySelector('[data-index="'+i+'"] .split-image')?.focus({preventScroll:true});};
   const img=document.createElement('img');img.src=piece.previewData;img.alt='拆分第 '+(i+1)+' 張';preview.append(img);
   const actions=document.createElement('div');actions.className='split-actions';
   const url=splitUploadUrl(piece);
@@ -2370,9 +2404,8 @@ function renderSplitPage(){
 }
 async function uploadSplitPieces(pieces){
  if(splitUploading||previewUpdating()||!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
- const key=splitOutputKey();
- const pending=pieces.filter(p=>splitPieces.includes(p)&&p.previewData&&!p.uploads?.[key])
-  .map(piece=>({piece,data:piece.previewData,index:splitPieces.indexOf(piece)}));
+ const pending=pieces.filter(p=>splitPieces.includes(p)&&p.previewData&&!splitUploadUrl(p))
+  .map(piece=>({piece,data:piece.previewData,index:splitPieces.indexOf(piece),key:splitOutputKey(piece)}));
  if(!pending.length)return;
  splitUploading=true;
  const controls=[...document.querySelectorAll('.workspace button,.workspace input,.split-results button,.split-results input')];
@@ -2388,7 +2421,7 @@ async function uploadSplitPieces(pieces){
    try{
     const result=await window.jiwuTools.request('/upload',{dataUrl:item.data});
     if(!result.url)throw Error('上傳未回傳圖片網址');
-    item.piece.uploads??={};item.piece.uploads[key]=result.url;success++;
+    item.piece.uploads??={};item.piece.uploads[item.key]=result.url;success++;
     if(button)button.textContent='已上傳';
    }catch(e){
     failed++;if(button)button.textContent='重試上傳';
@@ -2398,10 +2431,10 @@ async function uploadSplitPieces(pieces){
   }
  }finally{
   splitUploading=false;controls.forEach((el,i)=>el.disabled=states[i]);editBox.style.pointerEvents=oldPointer;
-  renderSplitPieces();
+  renderFinalPreview();renderSplitPieces();
   const remaining=pending.length-success;
   splitStatus.textContent=remaining?'已上傳 '+success+' 張，尚有 '+remaining+' 張未完成；可再按「全部上傳」重試':'✔ 上傳完成，共 '+success+' 張';
-  if(!window.jiwuTools.authenticated)splitResults.close();
+  if(!window.jiwuTools.authenticated)closeSplit();
  }
 }
 function mergeSplitPieces(){
@@ -2410,6 +2443,7 @@ function mergeSplitPieces(){
  if(pieces.length<2){splitStatus.textContent='請勾選至少兩張圖片再合併';return}
  const merged=combineSplitPieces(pieces);
  splitPieces=splitPieces.flatMap(piece=>piece===pieces[0]?[merged]:piece.checked?[]:[piece]);
+ if(!splitPieces.includes(selectedSplit)){selectedSplit=merged;renderFinalPreview();}
  renderSplitPieces();splitStatus.textContent='✔ 已合併勾選圖片';
 }
 function combineSplitPieces(pieces){
