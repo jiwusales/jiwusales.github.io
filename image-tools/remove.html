@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-history-refresh-2'){u.searchParams.set('v','20261220-history-refresh-2');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-split-format-1'){u.searchParams.set('v','20261220-split-format-1');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -515,12 +515,11 @@ button:disabled{opacity:.52;cursor:not-allowed}
 #splitGroupOutput{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px;padding:4px}
 #splitGroupOutput img{width:min(32%,120px);height:auto;aspect-ratio:1;object-fit:contain;border:1px dashed #7b6a5a55;border-radius:5px}
 #splitAdjustAllBtn[aria-pressed="true"]{background:#f6efe8;color:#604b3b}
-#splitQueueSummary{margin:0;color:#75614b;font-size:12px;line-height:1.35;text-align:center}
 #stageSplitBatchBtn,#copyStagedSplitLinksBtn{min-height:27px;font-size:12px;padding:2px 4px}
 #stageSplitBatchBtn{background:#f6efe8;color:#604b3b}
 .split-footer .status:empty{display:none}.split-footer .status{font-size:11px}
 .split-pager{justify-content:space-between;margin:0}
-#uploadAllSplitBtn{display:block;width:100%;font-weight:700;background:#654f3d;color:white;border-color:#654f3d}
+#uploadAllSplitBtn{display:block;width:100%;white-space:nowrap;font-size:14px;padding-inline:5px;font-weight:700;background:#654f3d;color:white;border-color:#654f3d}
 .preview .split-results[hidden],[hidden]{display:none!important}
 
 @media(max-width:960px){.preview.with-splits{grid-template-columns:minmax(115px,26vw) minmax(0,1fr);grid-template-areas:"split current";grid-template-rows:minmax(0,1fr);gap:6px}.preview .split-results:not([hidden]){padding:6px}.split-card .split-actions{display:none}.split-heading h3{font-size:13px}}
@@ -532,7 +531,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
   <a href="./index.html?v=20261220-history-refresh-2" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
-  <a href="./remove.html?v=20261220-history-refresh-2" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
+  <a href="./remove.html?v=20261220-split-format-1" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
  </nav>
  <button type="button" id="logout">登出</button>
@@ -619,8 +618,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
    </nav>
    <button id="stageSplitBatchBtn" type="button">暫存這批</button>
    <button id="copyStagedSplitLinksBtn" type="button" hidden>複製已上傳網址</button>
-   <p id="splitQueueSummary" aria-live="polite" hidden></p>
-   <button id="uploadAllSplitBtn" class="primary" type="button">全部上傳</button>
+   <button id="uploadAllSplitBtn" class="primary" type="button">上傳(0)</button>
   </footer>
  </aside>
    <section class="panel editor-panel mobile-active" id="panelEdit" aria-labelledby="editTitle">
@@ -802,13 +800,10 @@ function renderSplitQueue(){
  const stagedHere=stagedSplitBatches.get(loadVersion)?.length||0;
  const earlier=stagedSplitCount()-stagedHere;
  const total=thisBatch+earlier;
- const summary=$('splitQueueSummary');
- summary.hidden=!(earlier||stagedHere);
- summary.textContent='已暫存 '+(earlier+stagedHere)+' 張'+(earlier&&thisBatch?' · 本批待傳 '+thisBatch+' 張':'');
  $('stageSplitBatchBtn').hidden=!splitPreviewActive||!splitPieces.length;
  $('stageSplitBatchBtn').disabled=splitUploading||!thisBatch;
  $('uploadAllSplitBtn').disabled=splitUploading||!total;
- $('uploadAllSplitBtn').textContent=total?'全部上傳（'+total+'）':splitPieces.length?'全部已上傳':'全部上傳';
+ $('uploadAllSplitBtn').textContent='上傳('+total+')';
  if(!splitPreviewActive){
   $('splitTitle').textContent='拆圖暫存';
   $('splitEmpty').hidden=!(earlier||stagedHere||thisBatch);
@@ -829,7 +824,19 @@ let lastPoint=null,startPoint=null,currentPoint=null,startClient=null,currentCli
 let history=[],finalTimer=0,zoomLevel=1,bgDark=false;
 let moveSelection=null,moveDrag=null,moveSelecting=false;
 let brushMask=null,brushLast=null;
+const outputFormatKey='jiwu_cutout_output_format:'+location.pathname;
 let outputColor='red',outputCentered=false;
+try{
+ const saved=JSON.parse(sessionStorage.getItem(outputFormatKey)||'null');
+ if(['red','blue','small'].includes(saved?.color))outputColor=saved.color;
+ if(typeof saved?.centered==='boolean')outputCentered=saved.centered;
+}catch{}
+function setDefaultOutputFormat(color,centered){
+ // Changing a selected piece must not restyle its untouched neighbors or duplicate their uploads.
+ for(const piece of splitPieces){piece.color??=outputColor;piece.centered??=outputCentered;}
+ outputColor=color;outputCentered=centered;
+ try{sessionStorage.setItem(outputFormatKey,JSON.stringify({color,centered}));}catch{}
+}
 const outputPosition={x:0,y:0};
 const outputNudgeButtons=[...document.querySelectorAll('.output-nudge button')];
 const outputSteps={up:[0,-5],down:[0,5],left:[-5,0],right:[5,0]};
@@ -955,10 +962,15 @@ $('outputBlueBtn').onclick=()=>setOutputColor('blue');
 $('outputSmallBtn').onclick=()=>setOutputColor('small');
 $('outputCenterBtn').onclick=()=>{
  if(previewUpdating()||splitUploading)return;
- if(showingGroup()){for(const piece of splitPagePieces()){const pos=piece.position??={x:0,y:0};piece.centered=!!(pos.x||pos.y)||!(piece.centered??outputCentered);pos.x=pos.y=0;}refreshOutputButtons();return;}
- if(selectedSplit){const pos=selectedSplit.position??={x:0,y:0};selectedSplit.centered=!!(pos.x||pos.y)||!(selectedSplit.centered??outputCentered);pos.x=pos.y=0;refreshOutputButtons();return;}
- outputCentered=!!(outputPosition.x||outputPosition.y)||!outputCentered;
- outputPosition.x=outputPosition.y=0;
+ const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ if(chosen.length){
+  const center=chosen.some(piece=>!(piece.centered??outputCentered)||piece.position?.x||piece.position?.y);
+  setDefaultOutputFormat(selectedSplit?.color??outputColor,center);
+  for(const piece of chosen){piece.centered=center;piece.position={x:0,y:0};}
+ }else{
+  setDefaultOutputFormat(outputColor,!!(outputPosition.x||outputPosition.y)||!outputCentered);
+  outputPosition.x=outputPosition.y=0;
+ }
  refreshOutputButtons();
 };
 for(const button of outputNudgeButtons)button.onclick=()=>{
@@ -974,12 +986,17 @@ for(const button of outputNudgeButtons)button.onclick=()=>{
 };
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
- if(showingGroup()){for(const piece of splitPagePieces()){piece.color=color;piece.centered=false;piece.position={x:0,y:0};}refreshOutputButtons();return;}
- if(selectedSplit){selectedSplit.color=color;selectedSplit.centered=false;selectedSplit.position={x:0,y:0};refreshOutputButtons();return;}
- outputColor=color;outputCentered=false;outputPosition.x=outputPosition.y=0;refreshOutputButtons();
+ const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ setDefaultOutputFormat(color,selectedSplit?.centered??outputCentered);
+ for(const piece of chosen){piece.color=color;piece.position={x:0,y:0};}
+ if(!chosen.length)outputPosition.x=outputPosition.y=0;
+ refreshOutputButtons();
 }
 function paintOutputButtons(){
- const color=selectedSplit?.color??outputColor,centered=selectedSplit?.centered??outputCentered;
+ const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ const fallbackColor=chosen[0]?.color??outputColor;
+ const color=chosen.every(piece=>(piece.color??outputColor)===fallbackColor)?fallbackColor:null;
+ const centered=chosen.length?chosen.every(piece=>piece.centered??outputCentered):outputCentered;
  for(const [id,active] of [['outputRedBtn',color==='red'],['outputBlueBtn',color==='blue'],['outputSmallBtn',color==='small'],['outputCenterBtn',centered]]){
   $(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));
  }
@@ -2530,7 +2547,7 @@ async function uploadSplitPieces(pieces,{all=false}={}){
   if(originalWork)renderFinalPreview();
   renderSplitPieces();renderUploadedStagedSplit();
   const remaining=pending.length-success;
-  splitStatus.textContent=remaining?'已上傳 '+success+' 張，尚有 '+remaining+' 張未完成，可再按「全部上傳」重試。':'✔ 上傳完成，共 '+success+' 張';
+  splitStatus.textContent=remaining?'已上傳 '+success+' 張，尚有 '+remaining+' 張未完成，可再按「上傳」重試。':'✔ 上傳完成，共 '+success+' 張';
  }
 }
 const uploadedStagedSplit=[];
