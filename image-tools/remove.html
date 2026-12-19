@@ -6,7 +6,7 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if((new URLSearchParams(location.search).get("auth")==="parent"&&window.opener)||(t&&Number(t.split('.')[0])>Date.now()))document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261215-editor-session" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-overwrite-1" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
 <meta name="jiwu-release" content="20261220-split-group-1">
@@ -810,8 +810,8 @@ function renderSplitQueue(){
  $('uploadAllSplitBtn').textContent=total?'全部上傳（'+total+'）':splitPieces.length?'全部已上傳':'全部上傳';
  if(!splitPreviewActive){
   $('splitTitle').textContent='拆圖暫存';
-  $('splitEmpty').hidden=false;
-  $('splitEmpty').textContent=earlier||stagedHere?'暫存已保留。可以載入新圖繼續拆，或直接上傳。':thisBatch?'按「拆圖」可繼續調整這批圖片。':'載入圖片並拆圖後，結果會顯示在這裡。';
+  $('splitEmpty').hidden=!(earlier||stagedHere||thisBatch);
+  $('splitEmpty').textContent=earlier||stagedHere?'暫存已保留。可以載入新圖繼續拆，或直接上傳。':thisBatch?'按「拆圖」可繼續調整這批圖片。':'';
   $('splitPager').hidden=true;
   $('mergeSplitBtn').hidden=true;
   $('resetSplitBtn').hidden=true;
