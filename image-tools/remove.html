@@ -6,7 +6,7 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if((new URLSearchParams(location.search).get("auth")==="parent"&&window.opener)||(t&&Number(t.split('.')[0])>Date.now()))document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-overwrite-1" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-2" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
 <meta name="jiwu-release" content="20261220-split-group-1">
@@ -1097,9 +1097,9 @@ async function loadHistoryImage(){
   const target=JSON.parse(sessionStorage.getItem('jiwu_image_edit')||'null');
   if(!target?.path||!target?.sha)throw Error('請回圖片記錄重新選取圖片');
   $('status').textContent='正在讀取記錄圖片…';
-  const source=await window.jiwuTools.request('/source',{path:target.path,sha:target.sha});
+  const source=await window.jiwuTools.request('/source',{path:target.path,sha:target.sha,revision:target.revision});
   const blob=await (await fetch(source.dataUrl)).blob();
-  await handleFile(blob,target);
+  await handleFile(blob,{...target,sha:source.sha});
   sessionStorage.removeItem('jiwu_image_edit');
  }catch(e){$('status').textContent='❌ '+e.message;}
 }
@@ -2636,7 +2636,7 @@ async function upload(dataUrl){
    const updated={path:target.path,sha:r.sha,name:target.name,at:Date.now()};
    try{localStorage.setItem('jiwu_image_updated',JSON.stringify(updated));}catch{}
    sessionStorage.setItem('jiwu_image_return_updated',JSON.stringify(updated));
-   location.replace('./index.html?updated=1');
+   location.replace('./index.html?updated=1&v=20261220-history-refresh-2');
    return;
   }
   if(!r.url)throw Error('上傳未回傳圖片網址');
