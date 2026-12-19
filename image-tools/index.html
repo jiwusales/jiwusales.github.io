@@ -237,7 +237,7 @@ body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-fami
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
   <a href="./index.html?v=20261220-history-refresh-2" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
-  <a href="./remove.html?v=20261220-history-refresh-2" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
+  <a href="./remove.html?v=20261220-split-format-1" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
  </nav>
  <button type="button" id="logout">登出</button>
@@ -639,7 +639,7 @@ async function copyUrl(){
   edit.onclick=()=>{
    sessionStorage.setItem('jiwu_image_history_return',JSON.stringify({...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY}));
    sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path:item.path,sha:item.sha,revision:item.revision,name:item.name}));
-   location.href='./remove.html?edit=history&v=20261220-history-refresh-2';
+   location.href='./remove.html?edit=history&v=20261220-split-format-1';
   };
   del.setAttribute('aria-label','刪除 '+item.name);
   del.onclick=async()=>{
