@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261215-editor-session" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261220-split-queue-1">
+<meta name="jiwu-release" content="20261220-split-group-1">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -511,6 +511,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .split-image img{background-color:#f9f9fd;background-image:conic-gradient(#e6e7f1 25%,transparent 0 50%,#e6e7f1 0 75%,transparent 0);background-size:12px 12px}
 .split-card .split-actions :is(button,a){min-height:25px;padding-block:2px;font-size:11px}
 .split-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+#splitGroupOutput{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px;padding:4px}
+#splitGroupOutput img{width:min(32%,120px);height:auto;aspect-ratio:1;object-fit:contain;border:1px dashed #7b6a5a55;border-radius:5px}
+#splitAdjustAllBtn[aria-pressed="true"]{background:#f6efe8;color:#604b3b}
 #splitQueueSummary{margin:0;color:#75614b;font-size:12px;line-height:1.35;text-align:center}
 #stageSplitBatchBtn,#copyStagedSplitLinksBtn{min-height:27px;font-size:12px;padding:2px 4px}
 #stageSplitBatchBtn{background:#f6efe8;color:#604b3b}
@@ -599,6 +602,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  <aside id="splitResults" class="split-results panel" aria-labelledby="splitTitle">
   <div class="split-heading">
    <h3 id="splitTitle">拆分結果</h3>
+   <button id="splitAdjustAllBtn" type="button" hidden>一起調整</button>
    <button id="mergeSplitBtn" type="button">合併勾選</button>
    <button id="closeSplitBtn" type="button">返回修補</button>
   </div>
@@ -707,6 +711,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="preview-frame">
      <div class="imgbox" id="resultBox">
       <img id="resultImg" alt="成品預覽" hidden>
+      <div id="splitGroupOutput" aria-label="這頁拆圖的成品預覽" hidden></div>
       <div class="placeholder" id="resultPh">尚未產生成品</div>
      </div>
     </div>
@@ -924,9 +929,22 @@ $('resetSplitBtn').onclick=()=>{
  refreshSplitPreview(false);
  splitStatus.textContent='';
 };
-$('splitPrev').onclick=()=>{splitPage--;renderSplitPage()};
-$('splitNext').onclick=()=>{splitPage++;renderSplitPage()};
-$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading){if(selectedSplit)uploadSplitPieces([selectedSplit]);else upload(finalDataUrl)}};
+$('splitAdjustAllBtn').onclick=()=>{selectedSplit=null;selectPreview('Result');renderFinalPreview();renderSplitPage();};
+$('splitPrev').onclick=()=>{splitPage--;selectedSplit=null;renderSplitPage();renderFinalPreview();};
+$('splitNext').onclick=()=>{splitPage++;selectedSplit=null;renderSplitPage();renderFinalPreview();};
+const splitPagePieces=()=>splitPieces.slice(splitPage*3,splitPage*3+3);
+const showingGroup=()=>splitPreviewActive&&!selectedSplit&&splitPagePieces().length>0;
+function paintSplitGroup(){
+ const group=$('splitGroupOutput');group.hidden=!showingGroup();
+ $('splitAdjustAllBtn').hidden=!splitPreviewActive||!splitPieces.length;
+ $('splitAdjustAllBtn').setAttribute('aria-pressed',String(showingGroup()));
+ if(group.hidden){group.replaceChildren();return;}
+ group.replaceChildren(...splitPagePieces().map((piece,i)=>{
+  const img=document.createElement('img');img.alt='成品第 '+(splitPage*3+i+1)+' 張';img.src=piece.previewData||'';return img;
+ }));
+}
+
+$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading){if(selectedSplit)uploadSplitPieces([selectedSplit]);else if(!showingGroup())upload(finalDataUrl)}};
 $('uploadOriginalBtn').onclick=()=>upload(originalDataUrl);
 $('resetBtn').onclick=resetAll;
 $('copyBtn').onclick=()=>copyUrl($('url').value);
@@ -936,6 +954,7 @@ $('outputBlueBtn').onclick=()=>setOutputColor('blue');
 $('outputSmallBtn').onclick=()=>setOutputColor('small');
 $('outputCenterBtn').onclick=()=>{
  if(previewUpdating()||splitUploading)return;
+ if(showingGroup()){for(const piece of splitPagePieces()){const pos=piece.position??={x:0,y:0};piece.centered=!!(pos.x||pos.y)||!(piece.centered??outputCentered);pos.x=pos.y=0;}refreshOutputButtons();return;}
  if(selectedSplit){const pos=selectedSplit.position??={x:0,y:0};selectedSplit.centered=!!(pos.x||pos.y)||!(selectedSplit.centered??outputCentered);pos.x=pos.y=0;refreshOutputButtons();return;}
  outputCentered=!!(outputPosition.x||outputPosition.y)||!outputCentered;
  outputPosition.x=outputPosition.y=0;
@@ -944,12 +963,17 @@ $('outputCenterBtn').onclick=()=>{
 for(const button of outputNudgeButtons)button.onclick=()=>{
  if(!finalDataUrl||previewUpdating()||splitUploading||window.jiwuTools?.busy)return;
  const [dx,dy]=outputSteps[button.dataset.nudge];
+ if(showingGroup()){
+  for(const piece of splitPagePieces()){const p=piece.position??={x:0,y:0};p.x+=dx;p.y+=dy;}
+  splitStatus.textContent='';renderSplitPieces();renderFinalPreview();return;
+ }
  const position=selectedSplit?(selectedSplit.position??={x:0,y:0}):outputPosition;
  position.x+=dx;position.y+=dy;
  renderFinalPreview();if(selectedSplit){splitStatus.textContent='';renderSplitPieces();}
 };
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
+ if(showingGroup()){for(const piece of splitPagePieces()){piece.color=color;piece.centered=false;piece.position={x:0,y:0};}refreshOutputButtons();return;}
  if(selectedSplit){selectedSplit.color=color;selectedSplit.centered=false;selectedSplit.position={x:0,y:0};refreshOutputButtons();return;}
  outputColor=color;outputCentered=false;outputPosition.x=outputPosition.y=0;refreshOutputButtons();
 }
@@ -2203,9 +2227,12 @@ function renderFinalPreview(){
  $('uploadCutBtn').textContent=selectedSplit?(splitUploadUrl(selectedSplit)?'這張已上傳':'上傳這張'):replaceTarget?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖';
  if(finalDataUrl)$('resultImg').src=finalDataUrl;
  else $('resultImg').removeAttribute('src');
- $('resultImg').hidden=!finalDataUrl;
- $('resultPh').style.display=finalDataUrl?'none':'block';
- $('uploadCutBtn').disabled=!finalDataUrl||!!(selectedSplit&&splitUploadUrl(selectedSplit));
+ $('resultImg').hidden=!finalDataUrl||showingGroup();
+ $('resultPh').style.display=(finalDataUrl||showingGroup())?'none':'block';
+ paintSplitGroup();
+ if(showingGroup())$('resultTitle').textContent='③ 成品｜一起調整';
+ $('uploadCutBtn').hidden=showingGroup();
+ $('uploadCutBtn').disabled=!finalDataUrl||showingGroup()||!!(selectedSplit&&splitUploadUrl(selectedSplit));
  outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy);
 }
 
@@ -2372,7 +2399,7 @@ function refreshSplitPreview(preserveMerges=true){
    if(previous===selectedSplit)selectedSplit=piece;
   }
   splitPieces=pieces;
-  if(!pieces.includes(selectedSplit))selectedSplit=pieces[0]||null;
+  if(!pieces.includes(selectedSplit))selectedSplit=null;
   renderFinalPreview();
   splitPreviewError='';
   renderSplitPieces();
@@ -2386,7 +2413,7 @@ function refreshSplitPreview(preserveMerges=true){
 function splitOutputKey(piece){return [piece.color??outputColor,piece.centered??outputCentered,piece.position?.x||0,piece.position?.y||0].join(':')}
 function splitUploadUrl(piece){return piece.uploads?.[splitOutputKey(piece)]||''}
 function renderSplitPieces(){
- if(!splitPreviewActive){renderSplitQueue();return;}
+ if(!splitPreviewActive){renderSplitQueue();paintSplitGroup();return;}
  for(const piece of splitPieces)piece.previewData=make600Image(piece.source,piece.position??={x:0,y:0},piece.color??outputColor,piece.centered??outputCentered);
  $('splitEmpty').hidden=splitPieces.length>0;
  $('splitEmpty').textContent=splitPieces.length?'':splitPreviewError||'目前沒有可拆分的商品';
@@ -2427,7 +2454,7 @@ function renderSplitPage(){
   label.append(check,document.createTextNode('第 '+(i+1)+' 張'));
   const preview=document.createElement('button');preview.type='button';preview.className='split-image';preview.setAttribute('aria-label','在③成品區調整第 '+(i+1)+' 張');preview.setAttribute('aria-pressed',String(piece===selectedSplit));preview.disabled=splitUploading;
   card.classList.toggle('is-selected',piece===selectedSplit);
-  preview.onclick=()=>{selectedSplit=piece;selectPreview('Result');renderFinalPreview();renderSplitPage();splitGrid.querySelector('[data-index="'+i+'"] .split-image')?.focus({preventScroll:true});};
+  preview.onclick=()=>{selectedSplit=selectedSplit===piece?null:piece;selectPreview('Result');renderFinalPreview();renderSplitPage();splitGrid.querySelector('[data-index="'+i+'"] .split-image')?.focus({preventScroll:true});};
   const img=document.createElement('img');img.src=piece.previewData;img.alt='拆分第 '+(i+1)+' 張';preview.append(img);
   const actions=document.createElement('div');actions.className='split-actions';
   const url=splitUploadUrl(piece);
@@ -2452,7 +2479,7 @@ function renderSplitPage(){
   }
   actions.append(copy,button);card.append(label,preview,actions);fragment.append(card);
  });
- splitGrid.replaceChildren(fragment);
+ splitGrid.replaceChildren(fragment);paintSplitGroup();
 }
 async function uploadSplitPieces(pieces,{all=false}={}){
  if(splitUploading||previewUpdating()||!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
@@ -2518,7 +2545,7 @@ function mergeSplitPieces(){
  if(pieces.length<2){splitStatus.textContent='請勾選至少兩張圖片再合併';return}
  const merged=combineSplitPieces(pieces);
  splitPieces=splitPieces.flatMap(piece=>piece===pieces[0]?[merged]:piece.checked?[]:[piece]);
- if(!splitPieces.includes(selectedSplit)){selectedSplit=merged;renderFinalPreview();}
+ if(!splitPieces.includes(selectedSplit)){selectedSplit=null;renderFinalPreview();}
  renderSplitPieces();splitStatus.textContent='✔ 已合併勾選圖片';
 }
 function combineSplitPieces(pieces){
