@@ -237,7 +237,6 @@ const launchGitHubImages=(()=>{
   if(replace){
    if(dataUrls.length!==1)throw Error('一次只能覆蓋一張圖片。');
    if(!options.path||!/^[0-9a-f]{40}$/i.test(options.sha))throw Error('覆蓋圖片資料不正確，請重新查詢。');
-   if(!confirm('確認覆蓋 GitHub 圖庫中的 '+options.path+'？'))throw Error('已取消覆蓋。');
   }
   const urls=Array(dataUrls.length).fill('');
   urls.details=Array(dataUrls.length).fill(null);urls.error='';
