@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-history-refresh-2'){u.searchParams.set('v','20261220-history-refresh-2');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-history-refresh-3'){u.searchParams.set('v','20261220-history-refresh-3');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-2" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-3" defer></script>
 <meta charset="UTF-8">
 <meta name="jiwu-release" content="20261212-manager">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -236,7 +236,7 @@ body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-fami
 <header class="tool-header">
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
-  <a href="./index.html?v=20261220-history-refresh-2" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
+  <a href="./index.html?v=20261220-history-refresh-3" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
   <a href="./remove.html?v=20261220-split-format-1" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
  </nav>
@@ -615,8 +615,28 @@ async function copyUrl(){
     filter={date:parseDate(),folder:folder.value};
     page=Number.isInteger(restored.page)&&restored.page>0?restored.page:1;
    }
-   history.replaceState(null,'',location.pathname+'?v=20261220-history-refresh-2'+location.hash);
+   history.replaceState(null,'',location.pathname+'?v=20261220-history-refresh-3'+location.hash);
   }catch{}
+ }
+ const validSHA=value=>/^[a-f0-9]{40}$/i.test(value||'');
+ const overwriteSignals=new Map();
+ function registerOverwrite(signal,returned=false){
+  if(!signal?.path||!validSHA(signal.sha)||(!returned&&!validSHA(signal.previousSha)))return;
+  if((overwriteSignals.get(signal.path)?.at||0)>(Number(signal.at)||0))return;
+  overwriteSignals.set(signal.path,signal);
+ }
+ function readOverwrite(){
+  try{registerOverwrite(JSON.parse(localStorage.getItem('jiwu_image_updated')||'null'));}catch{}
+ }
+ readOverwrite();registerOverwrite(updated,true);
+ function currentCard(entry){
+  const change=overwriteSignals.get(entry.path);
+  if(!change||entry.sha===change.sha)return entry;
+  // Never replace a differing, newer version with an older locally remembered edit.
+  if(validSHA(change.previousSha)&&entry.sha!==change.previousSha&&!(Array.isArray(change.priorShas)&&change.priorShas.includes(entry.sha))){
+   overwriteSignals.delete(entry.path);return entry;
+  }
+  return {...entry,sha:change.sha,revision:'',overwrite:true};
  }
  function makeCard(item,count){
   const card=byId('ji-entry').content.firstElementChild.cloneNode(true);
@@ -627,7 +647,12 @@ async function copyUrl(){
   if(preview.hostname==='raw.githubusercontent.com' && /^[a-f0-9]{40}$/i.test(item.revision||''))preview.pathname=preview.pathname.replace('/main/','/'+item.revision+'/');
   preview.searchParams.set('v',item.sha);
   img.loading='lazy';img.alt=item.name;
-  img.src=preview.href;
+  if(item.overwrite){
+   const editSource={path:item.path,sha:item.sha,overwrite:true};
+   window.jiwuTools.request('/source',editSource).then(result=>{
+    if(card.isConnected)img.src=result.dataUrl;
+   }).catch(()=>{if(card.isConnected){img.alt=item.name+'（新版縮圖暫未載入）';}});
+  }else img.src=preview.href;
   label.textContent=item.name;label.title=item.name;
   day.textContent=item.date?item.date.replaceAll('-','/'): '日期不明';
   if(item.date)day.dateTime=item.date;
@@ -638,7 +663,7 @@ async function copyUrl(){
   };
   edit.onclick=()=>{
    sessionStorage.setItem('jiwu_image_history_return',JSON.stringify({...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY}));
-   sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path:item.path,sha:item.sha,revision:item.revision,name:item.name}));
+   sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path:item.path,sha:item.sha,revision:item.revision,overwrite:item.overwrite===true,name:item.name}));
    location.href='./remove.html?edit=history&v=20261220-split-format-1';
   };
   del.setAttribute('aria-label','刪除 '+item.name);
@@ -666,19 +691,17 @@ async function copyUrl(){
   showMessage('');
   try{
    const criteria={...filter,query:'',page,pageSize:limit,refresh:refresh||!!updated};
-   let data=await window.jiwuTools.request('/history',criteria);
-   const outdated=()=>!!updated&&data.items.some(item=>item.path===updated.path&&item.sha!==updated.sha);
-   if(current===version&&outdated())data=await window.jiwuTools.request('/history',{...criteria,refresh:true});
+   const data=await window.jiwuTools.request('/history',criteria);
    if(current!==version)return;
    const last=Math.max(1,Math.ceil(data.total/limit));
    if(page>last){page=last;return load();}
-   gallery.replaceChildren(...data.items.map(item=>makeCard(item,data.items.length)));
+   gallery.replaceChildren(...data.items.map(item=>makeCard(currentCard(item),data.items.length)));
    byId('ji-count').textContent=data.total+' 張';
    byId('page').textContent=page+' / '+last;
    byId('prev').disabled=page<=1;byId('next').disabled=page>=last;
    pager.hidden=last<=1;
    if(!data.total)showMessage('沒有符合的圖片');
-   if(updated){showMessage(outdated()?'已載入圖庫目前版本。若縮圖還沒更新，可再按「查詢」。':'已覆蓋「'+updated.name+'」');updated=null;}
+   if(updated){showMessage('已覆蓋「'+updated.name+'」');updated=null;}
    if(restored){
     const y=Number(restored.scrollY)||0;
     requestAnimationFrame(()=>window.scrollTo(0,y));restored=null;
@@ -718,6 +741,9 @@ async function copyUrl(){
  }
  mobile.addEventListener('change',()=>{page=1;load();});
  window.addEventListener('tools-ready',()=>load(true));
+ window.addEventListener('storage',event=>{
+  if(event.key==='jiwu_image_updated'){readOverwrite();load(true);}
+ });
  window.addEventListener('pageshow',event=>{if(event.persisted)load(true);});
  window.addEventListener('image-uploaded',()=>{folder.value='all';quick(today());});
 })();

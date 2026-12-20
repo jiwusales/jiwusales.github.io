@@ -7,7 +7,7 @@
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if((new URLSearchParams(location.search).get("auth")==="parent"&&window.opener)||(t&&Number(t.split('.')[0])>Date.now()))document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-2" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-3" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
 <meta name="jiwu-release" content="20261220-split-group-1">
@@ -530,7 +530,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <header class="tool-header">
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
-  <a href="./index.html?v=20261220-history-refresh-2" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
+  <a href="./index.html?v=20261220-history-refresh-3" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
   <a href="./remove.html?v=20261220-split-format-1" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
  </nav>
@@ -1115,7 +1115,7 @@ async function loadHistoryImage(){
   const target=JSON.parse(sessionStorage.getItem('jiwu_image_edit')||'null');
   if(!target?.path||!target?.sha)throw Error('請回圖片記錄重新選取圖片');
   $('status').textContent='正在讀取記錄圖片…';
-  const source=await window.jiwuTools.request('/source',{path:target.path,sha:target.sha,revision:target.revision});
+  const source=await window.jiwuTools.request('/source',{path:target.path,sha:target.sha,revision:target.revision,overwrite:target.overwrite===true});
   const blob=await (await fetch(source.dataUrl)).blob();
   await handleFile(blob,{...target,sha:source.sha});
   sessionStorage.removeItem('jiwu_image_edit');
@@ -2651,10 +2651,14 @@ async function upload(dataUrl){
   if(version!==loadVersion)return;
 
   if(target){
-   const updated={path:target.path,sha:r.sha,name:target.name,at:Date.now()};
-   try{localStorage.setItem('jiwu_image_updated',JSON.stringify(updated));}catch{}
+   const updated={path:target.path,sha:r.sha,previousSha:target.sha,name:target.name,at:Date.now()};
+   try{
+    const prior=JSON.parse(localStorage.getItem('jiwu_image_updated')||'null');
+    if(prior?.path===target.path&&prior.sha===target.sha)updated.priorShas=[prior.previousSha,...(Array.isArray(prior.priorShas)?prior.priorShas:[])].filter(sha=>/^[a-f0-9]{40}$/i.test(sha||'')).slice(0,8);
+    localStorage.setItem('jiwu_image_updated',JSON.stringify(updated));
+   }catch{}
    sessionStorage.setItem('jiwu_image_return_updated',JSON.stringify(updated));
-   location.replace('./index.html?updated=1&v=20261220-history-refresh-2');
+   location.replace('./index.html?updated=1&v=20261220-history-refresh-3');
    return;
   }
   if(!r.url)throw Error('上傳未回傳圖片網址');

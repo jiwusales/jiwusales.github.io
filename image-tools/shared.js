@@ -126,15 +126,36 @@ async function publicHistory(body){
  const list=catalog.filter(x=>(!date||x.date===date)&&(folder==='all'||x.folder===folder)&&(!query||x.name.toLowerCase().includes(query)));
  return {items:list.slice((page-1)*pageSize,page*pageSize),total:list.length,page,pageSize};
 }
-async function publicSource({path,sha,revision}){
+const recentKey='jiwu_image_overwrite_preview';
+function rememberOverwrite(path,sha,dataUrl){
+ try{sessionStorage.setItem(recentKey,JSON.stringify({path,sha,dataUrl}));}catch{}
+}
+async function overwriteBytes(path,sha){
+ try{
+  const local=JSON.parse(sessionStorage.getItem(recentKey)||'null');
+  if(local?.path===path&&local.sha===sha&&/^data:image\/(?:png|jpeg|webp);base64,/.test(local.dataUrl||'')){
+   const b=await (await fetch(local.dataUrl)).arrayBuffer();
+   if(b.byteLength<=10*1024*1024)return b;
+  }
+ }catch{}
+ // A confirmed Git blob SHA names the bytes directly, independent of a cached branch head.
+ const file=await (await publicGet(publicRepo+'/git/blobs/'+sha)).json();
+ if(file?.sha!==sha||file.encoding!=='base64'||typeof file.content!=='string'||file.content.length>15*1024*1024)throw Error('暫時無法讀取這次覆蓋的圖片');
+ return Uint8Array.from(atob(file.content),c=>c.charCodeAt(0)).buffer;
+}
+async function publicSource({path,sha,revision,overwrite}){
  if(!imagePath(path)||path.split('/').length!==2||typeof sha!=='string'||!blobID.test(sha))throw Error('圖片資料不正確，請重新查詢');
- if(!blobID.test(revision||'')){
-  const item=(await readImageList(true)).find(entry=>entry.path===path);
-  if(!item)throw Error('找不到圖片，請回圖片記錄重新選取');
-  sha=item.sha;revision=item.revision;
+ let bytes;
+ if(overwrite===true)bytes=await overwriteBytes(path,sha);
+ else{
+  if(!blobID.test(revision||'')){
+   const item=(await readImageList(true)).find(entry=>entry.path===path);
+   if(!item)throw Error('找不到圖片，請回圖片記錄重新選取');
+   sha=item.sha;revision=item.revision;
+  }
+  const res=await publicGet(rawRepo+revision+'/'+path.split('/').map(encodeURIComponent).join('/'));
+  bytes=await res.arrayBuffer();
  }
- const res=await publicGet(rawRepo+revision+'/'+path.split('/').map(encodeURIComponent).join('/'));
- const bytes=await res.arrayBuffer();
  const header=String.fromCharCode(...new Uint8Array(bytes,0,Math.min(12,bytes.byteLength)));
  const type=header.startsWith('\x89PNG\r\n\x1a\n')?'png':header.startsWith('\xff\xd8\xff')?'jpeg':
   /^GIF8[79]a/.test(header)?'gif':header.startsWith('RIFF')&&header.slice(8)==='WEBP'?'webp':'';
@@ -318,6 +339,7 @@ async function request(path,body){
     throw Error('未取得完整的圖片資料，請先查詢圖片記錄再重試');
    }
    publicReadAt=0;
+   if(overwrite)rememberOverwrite(saved.path,saved.sha,body.dataUrl);
    return saved;
   }finally{busy=false;}
  }
