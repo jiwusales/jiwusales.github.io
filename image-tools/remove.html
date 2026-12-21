@@ -343,8 +343,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .split-grid{
  display:grid;
  grid-row:2;
- grid-template-columns:repeat(var(--split-columns,1),minmax(0,1fr));
- grid-template-rows:repeat(var(--split-rows,1),minmax(0,1fr));
+ grid-template-columns:minmax(0,1fr);
+ grid-auto-rows:clamp(112px, calc((100% - 2 * var(--split-gap)) / 3), 240px);
+ align-content:start;
  gap:var(--split-gap);
  min-height:0;
 }
@@ -380,7 +381,6 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .split-empty{grid-row:2;align-self:center;text-align:center;margin:0;color:var(--muted);font-size:13px}
 .split-footer{min-height:var(--button-height)}
 .split-footer .status{flex:1 1 130px;margin:0}
-.split-pager{display:flex;align-items:center;gap:4px;margin-left:auto;font-size:13px}
 @media(max-width:960px){
  .remove-page{--button-height:clamp(30px,6dvh,44px)}
  .remove-page .tool-header{
@@ -423,7 +423,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  .tool-settings{gap:10px}
  .slider-control input{height:var(--button-height)}
  .split-results{padding:8px}
- .split-heading button,.split-pager button{padding-inline:6px;font-size:13px}
+ .split-heading button{padding-inline:6px;font-size:13px}
 }
 @media(max-width:420px){
  .split-heading{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -504,7 +504,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <style>
 .preview.with-splits{grid-template-columns:clamp(158px,14vw,216px) minmax(0,1fr) clamp(218px,23vw,340px);grid-template-areas:"split editor original" "split editor result"}
 .preview .split-results:not([hidden]){grid-area:split;display:grid;margin:0;width:auto;height:auto;min-width:0;min-height:0;padding:10px;grid-template-rows:auto minmax(0,1fr) auto}
-.split-heading{gap:0 4px}.split-heading h3{flex:1 0 100%;margin:0 0 4px}.split-heading button,.split-pager button{min-height:27px;font-size:12px;padding:2px 3px}
+.split-heading{gap:0 4px}.split-heading h3{flex:1 0 100%;margin:0 0 4px}.split-heading button{min-height:27px;font-size:12px;padding:2px 3px}
 .split-grid{min-height:0;overflow:auto}
 .split-card{grid-template-rows:auto minmax(0,1fr) auto}.split-card label{min-height:19px}
 .split-card.is-selected{background:#f8f3ed;border-color:#ac9278}
@@ -513,12 +513,13 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .split-card .split-actions :is(button,a){min-height:25px;padding-block:2px;font-size:11px}
 .split-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 #splitGroupOutput{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px;padding:4px}
+#splitGroupOutput.is-multirow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);justify-items:center;overflow:hidden}
+#splitGroupOutput.is-multirow img{width:100%;height:100%;min-width:0;min-height:0}
 #splitGroupOutput img{width:min(32%,120px);height:auto;aspect-ratio:1;object-fit:contain;border:1px dashed #7b6a5a55;border-radius:5px}
 #splitAdjustAllBtn[aria-pressed="true"]{background:#f6efe8;color:#604b3b}
 #stageSplitBatchBtn,#copyStagedSplitLinksBtn{min-height:27px;font-size:12px;padding:2px 4px}
 #stageSplitBatchBtn{background:#f6efe8;color:#604b3b}
 .split-footer .status:empty{display:none}.split-footer .status{font-size:11px}
-.split-pager{justify-content:space-between;margin:0}
 #uploadAllSplitBtn{display:block;width:100%;white-space:nowrap;font-size:14px;padding-inline:5px;font-weight:700;background:#654f3d;color:white;border-color:#654f3d}
 .preview .split-results[hidden],[hidden]{display:none!important}
 
@@ -611,11 +612,6 @@ button:disabled{opacity:.52;cursor:not-allowed}
   <footer class="split-footer">
    <p class="status" id="splitStatus" role="status"></p>
    <button id="resetSplitBtn" type="button" hidden>重新拆圖</button>
-   <nav class="split-pager" id="splitPager" aria-label="拆分結果分頁" hidden>
-    <button id="splitPrev" type="button">上一頁</button>
-    <span id="splitPageNumber" aria-live="polite"></span>
-    <button id="splitNext" type="button">下一頁</button>
-   </nav>
    <button id="stageSplitBatchBtn" type="button">暫存這批</button>
    <button id="copyStagedSplitLinksBtn" type="button" hidden>複製已上傳網址</button>
    <button id="uploadAllSplitBtn" class="primary" type="button">上傳(0)</button>
@@ -771,7 +767,7 @@ const VISIBLE_ALPHA=10;
 const editScale=()=>canvas.width/600;
 
 let splitPieces=[],splitPreviewActive=false,splitUploading=false,splitPreviewError='';
-let splitPage=0,splitColumns=1,splitRows=3,selectedSplit=null;
+let selectedSplit=null;
 const stagedSplitBatches=new Map();
 const stagedSplitCount=()=>[...stagedSplitBatches.values()].reduce((n,batch)=>n+batch.length,0);
 function splitQueueCurrent(){
@@ -808,7 +804,6 @@ function renderSplitQueue(){
   $('splitTitle').textContent='拆圖暫存';
   $('splitEmpty').hidden=!(earlier||stagedHere||thisBatch);
   $('splitEmpty').textContent=earlier||stagedHere?'暫存已保留。可以載入新圖繼續拆，或直接上傳。':thisBatch?'按「拆圖」可繼續調整這批圖片。':'';
-  $('splitPager').hidden=true;
   $('mergeSplitBtn').hidden=true;
   $('resetSplitBtn').hidden=true;
   splitGrid.replaceChildren();
@@ -933,22 +928,20 @@ $('stageSplitBatchBtn').onclick=()=>{if(!splitUploading&&!previewUpdating())stag
 $('mergeSplitBtn').onclick=mergeSplitPieces;
 $('closeSplitBtn').onclick=()=>closeSplit();
 $('resetSplitBtn').onclick=()=>{
- splitPage=0;
+ splitGrid.scrollTop=0;
  refreshSplitPreview(false);
  splitStatus.textContent='';
 };
-$('splitAdjustAllBtn').onclick=()=>{selectedSplit=null;selectPreview('Result');renderFinalPreview();renderSplitPage();};
-$('splitPrev').onclick=()=>{splitPage--;selectedSplit=null;renderSplitPage();renderFinalPreview();};
-$('splitNext').onclick=()=>{splitPage++;selectedSplit=null;renderSplitPage();renderFinalPreview();};
-const splitPagePieces=()=>splitPieces.slice(splitPage*3,splitPage*3+3);
-const showingGroup=()=>splitPreviewActive&&!selectedSplit&&splitPagePieces().length>0;
+$('splitAdjustAllBtn').onclick=()=>{selectedSplit=null;selectPreview('Result');renderFinalPreview();renderSplitList();};
+const showingGroup=()=>splitPreviewActive&&!selectedSplit&&splitPieces.length>0;
 function paintSplitGroup(){
  const group=$('splitGroupOutput');group.hidden=!showingGroup();
+ group.classList.toggle('is-multirow',splitPieces.length>3);
  $('splitAdjustAllBtn').hidden=!splitPreviewActive||!splitPieces.length;
  $('splitAdjustAllBtn').setAttribute('aria-pressed',String(showingGroup()));
  if(group.hidden){group.replaceChildren();return;}
- group.replaceChildren(...splitPagePieces().map((piece,i)=>{
-  const img=document.createElement('img');img.alt='成品第 '+(splitPage*3+i+1)+' 張';img.src=piece.previewData||'';return img;
+ group.replaceChildren(...splitPieces.map((piece,i)=>{
+  const img=document.createElement('img');img.alt='成品第 '+(i+1)+' 張';img.src=piece.previewData||'';return img;
  }));
 }
 
@@ -962,7 +955,7 @@ $('outputBlueBtn').onclick=()=>setOutputColor('blue');
 $('outputSmallBtn').onclick=()=>setOutputColor('small');
 $('outputCenterBtn').onclick=()=>{
  if(previewUpdating()||splitUploading)return;
- const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ const chosen=showingGroup()?splitPieces:selectedSplit?[selectedSplit]:[];
  if(chosen.length){
   const center=chosen.some(piece=>!(piece.centered??outputCentered)||piece.position?.x||piece.position?.y);
   setDefaultOutputFormat(selectedSplit?.color??outputColor,center);
@@ -977,7 +970,7 @@ for(const button of outputNudgeButtons)button.onclick=()=>{
  if(!finalDataUrl||previewUpdating()||splitUploading||window.jiwuTools?.busy)return;
  const [dx,dy]=outputSteps[button.dataset.nudge];
  if(showingGroup()){
-  for(const piece of splitPagePieces()){const p=piece.position??={x:0,y:0};p.x+=dx;p.y+=dy;}
+  for(const piece of splitPieces){const p=piece.position??={x:0,y:0};p.x+=dx;p.y+=dy;}
   splitStatus.textContent='';renderSplitPieces();renderFinalPreview();return;
  }
  const position=selectedSplit?(selectedSplit.position??={x:0,y:0}):outputPosition;
@@ -986,14 +979,14 @@ for(const button of outputNudgeButtons)button.onclick=()=>{
 };
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
- const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ const chosen=showingGroup()?splitPieces:selectedSplit?[selectedSplit]:[];
  setDefaultOutputFormat(color,selectedSplit?.centered??outputCentered);
  for(const piece of chosen){piece.color=color;piece.position={x:0,y:0};}
  if(!chosen.length)outputPosition.x=outputPosition.y=0;
  refreshOutputButtons();
 }
 function paintOutputButtons(){
- const chosen=showingGroup()?splitPagePieces():selectedSplit?[selectedSplit]:[];
+ const chosen=showingGroup()?splitPieces:selectedSplit?[selectedSplit]:[];
  const fallbackColor=chosen[0]?.color??outputColor;
  const color=chosen.every(piece=>(piece.color??outputColor)===fallbackColor)?fallbackColor:null;
  const centered=chosen.length?chosen.every(piece=>piece.centered??outputCentered):outputCentered;
@@ -2302,7 +2295,7 @@ function make600Image(source,position=null,color=outputColor,centered=outputCent
 /* Split uses only the edit canvas alpha, never the grey preview background. */
 function clearSplitPieces(){
  splitPreviewActive=false;splitPreviewError='';splitPieces=[];
- splitPage=0;splitStatus.textContent='';
+ splitGrid.scrollTop=0;splitStatus.textContent='';
  splitGrid.replaceChildren();showSplit(false);selectedSplit=null;
 }
 function splitCurrent(){
@@ -2313,7 +2306,6 @@ function splitCurrent(){
  splitStatus.textContent='';
  showSplit(true);
  updateFinal();
- fitSplitGrid();
 }
 
 function collectSplitPieces(){
@@ -2439,32 +2431,12 @@ function renderSplitPieces(){
  renderSplitQueue();
  $('mergeSplitBtn').disabled=splitUploading||splitPieces.length<2;
  $('resetSplitBtn').hidden=!splitPieces.some(piece=>piece.memberKeys);
- renderSplitPage();
+ renderSplitList();
 }
-function fitSplitGrid(){
- const columns=1,rows=3;
- if(columns===splitColumns&&rows===splitRows)return;
- const firstIndex=splitPage*splitColumns*splitRows;
- splitColumns=columns;splitRows=rows;
- splitPage=Math.floor(firstIndex/(columns*rows));
- renderSplitPage();
-}
-function renderSplitPage(){
- const pageSize=splitColumns*splitRows;
- const pageCount=Math.max(1,Math.ceil(splitPieces.length/pageSize));
- splitPage=Math.max(0,Math.min(splitPage,pageCount-1));
- const firstIndex=splitPage*pageSize;
- const pieces=splitPieces.slice(firstIndex,firstIndex+pageSize);
- const columns=Math.min(splitColumns,Math.max(1,pieces.length));
- splitGrid.style.setProperty('--split-columns',columns);
- splitGrid.style.setProperty('--split-rows',Math.max(1,Math.ceil(pieces.length/columns)));
- $('splitPager').hidden=pageCount===1;
- $('splitPageNumber').textContent=(splitPage+1)+' / '+pageCount;
- $('splitPrev').disabled=splitUploading||splitPage===0;
- $('splitNext').disabled=splitUploading||splitPage+1===pageCount;
+function renderSplitList(){
+ const scrollTop=splitGrid.scrollTop;
  const fragment=document.createDocumentFragment();
- pieces.forEach((piece,pageIndex)=>{
-  const i=firstIndex+pageIndex;
+ splitPieces.forEach((piece,i)=>{
   const card=document.createElement('div');card.className='split-card';card.dataset.index=i;
   const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.value=i;check.setAttribute('aria-label','勾選第 '+(i+1)+' 張');
   check.checked=!!piece.checked;check.disabled=splitUploading;
@@ -2472,7 +2444,7 @@ function renderSplitPage(){
   label.append(check,document.createTextNode('第 '+(i+1)+' 張'));
   const preview=document.createElement('button');preview.type='button';preview.className='split-image';preview.setAttribute('aria-label','在③成品區調整第 '+(i+1)+' 張');preview.setAttribute('aria-pressed',String(piece===selectedSplit));preview.disabled=splitUploading;
   card.classList.toggle('is-selected',piece===selectedSplit);
-  preview.onclick=()=>{selectedSplit=selectedSplit===piece?null:piece;selectPreview('Result');renderFinalPreview();renderSplitPage();splitGrid.querySelector('[data-index="'+i+'"] .split-image')?.focus({preventScroll:true});};
+  preview.onclick=()=>{selectedSplit=selectedSplit===piece?null:piece;selectPreview('Result');renderFinalPreview();renderSplitList();splitGrid.querySelector('[data-index="'+i+'"] .split-image')?.focus({preventScroll:true});};
   const img=document.createElement('img');img.src=piece.previewData;img.alt='拆分第 '+(i+1)+' 張';preview.append(img);
   const actions=document.createElement('div');actions.className='split-actions';
   const url=splitUploadUrl(piece);
@@ -2497,7 +2469,7 @@ function renderSplitPage(){
   }
   actions.append(copy,button);card.append(label,preview,actions);fragment.append(card);
  });
- splitGrid.replaceChildren(fragment);paintSplitGroup();
+ splitGrid.replaceChildren(fragment);splitGrid.scrollTop=scrollTop;paintSplitGroup();
 }
 async function uploadSplitPieces(pieces,{all=false}={}){
  if(splitUploading||previewUpdating()||!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
