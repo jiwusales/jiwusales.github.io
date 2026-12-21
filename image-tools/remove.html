@@ -754,7 +754,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge}from'./image-edit-bridge.js?v=20261215-editor-session';
+import{createImageEditBridge}from'./image-edit-bridge.js?v=20261221-catalog-tab';
 
 const $=id=>document.getElementById(id);
 const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
@@ -2750,19 +2750,35 @@ function loadImage(src){
  });
 }
 
+let catalogLoadedPreview='';
 const imageEditBridge=createImageEditBridge({
+ onBeforeSwitch(){
+  if(autoBusy||drawing||splitUploading||moveDrag||moveSelecting||$('geminiDialog').open)return '原圖仍在處理中，請先完成目前的操作。';
+  const current=originalWork?make600Image(canvas,{...outputPosition}):'';
+  const changed=current!==catalogLoadedPreview&&!!current;
+  const hasSplit=stagedSplitCount()>0||splitPreviewActive&&splitQueueCurrent().length>0;
+  if((changed||hasSplit)&&!window.confirm('目前這張圖有未上傳的修改。要放棄修改，切換到下一張嗎？'))return '已保留原來的修圖內容。';
+  stagedSplitBatches.clear();
+  resetAll();
+  renderSplitQueue();
+  catalogLoadedPreview='';
+  $('status').textContent='正在載入下一張圖鑑圖片…';
+  return '';
+ },
  async onSource({dataUrl}){
   if(!window.jiwuTools?.authenticated)throw Error('請先登入吉物工具箱');
   const blob=await (await fetch(dataUrl)).blob();
   await handleFile(blob);
   if(!originalSource)throw Error('商品圖片載入失敗，請回後台重新點選去背');
+  if(imageEditBridge.reusableCatalog)catalogLoadedPreview=make600Image(canvas,{...outputPosition});
   $('status').textContent='已載入商品圖片，完成後按「上傳並回填商品圖片」';
  },
  onError(message){$('status').textContent='❌ '+message;},
  onApplied(url){
   if($('url').value!==url)return;
-  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回原視窗按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
-  if(imageEditBridge.catalog)window.close();
+  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回圖鑑分頁按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
+  if(imageEditBridge.reusableCatalog)catalogLoadedPreview=make600Image(canvas,{...outputPosition});
+  else if(imageEditBridge.catalog)window.close();
  }
 });
 
