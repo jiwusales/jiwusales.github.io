@@ -38,12 +38,13 @@ async function catalogImageDataURL(value){
   fileReader.readAsDataURL(new Blob(parts,{type:mime}));
  });
 }
-export function createImageEditBridge({onSource,onError,onApplied},root=window){
+export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch},root=window){
  const params=new URLSearchParams(root.location.search);
  let requestId=params.get('request')||'',parentOrigin=params.get('parentOrigin')||'';
  const opener=root.opener;
  const parentMode=params.get('auth')==='parent';
  const catalog=params.get('edit')==='catalog'&&parentOrigin===catalogOrigin;
+ const reusableCatalog=catalog&&params.get('reuse')==='1';
  const active=(catalog||params.get('edit')==='launch'&&isProductEditorOrigin(parentOrigin))&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&!!opener;
  let sourceLoading=false,sourceLoaded=false,resultUrl='',pendingUpload=null;
  function post(type,extra={},id=requestId){
@@ -92,8 +93,25 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
   const data=event.data;
   if(!data||typeof data!=='object'||data.requestId!==requestId)return;
   if(data.type==='jiwu-image-edit-switch'){
-   if(catalog||sourceLoading||pendingUpload||typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
+   if(typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
+   if(catalog&&!reusableCatalog)return;
+   if(reusableCatalog){
+    let reason='';
+    if(sourceLoading||pendingUpload||root.jiwuTools?.busy)reason='原圖仍在載入或上傳，請稍候再切換。';
+    else{
+     post('jiwu-image-edit-switch-review',{nextRequestId:data.nextRequestId});
+     try{reason=onBeforeSwitch?.()||'';}
+     catch{reason='目前無法切換圖片，請先完成修圖。';}
+    }
+    if(reason){post('jiwu-image-edit-switch-rejected',{nextRequestId:data.nextRequestId,message:reason});return;}
+   }else if(sourceLoading||pendingUpload)return;
    requestId=data.nextRequestId;sourceLoaded=false;resultUrl='';
+   if(reusableCatalog){
+    try{
+     const url=new URL(root.location.href);url.searchParams.set('request',requestId);
+     root.history.replaceState(null,'',url);
+    }catch{}
+   }
    ready();return;
   }
   if(data.type==='jiwu-image-edit-upload-start-ack'){
@@ -135,6 +153,7 @@ export function createImageEditBridge({onSource,onError,onApplied},root=window){
  return Object.freeze({
   active,
   catalog,
+  reusableCatalog,
   async backgroundTicket(){
    if(catalog||!active||!sourceLoaded||pendingUpload)return null;
    const id=requestId;
