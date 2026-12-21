@@ -608,7 +608,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
    <button id="closeSplitBtn" type="button">返回修補</button>
   </div>
   <p class="split-empty" id="splitEmpty" role="status" hidden></p>
-  <div id="splitGrid" class="split-grid"></div>
+  <div id="splitGrid" class="split-grid" role="region" aria-label="拆分圖片清單" tabindex="0"></div>
   <footer class="split-footer">
    <p class="status" id="splitStatus" role="status"></p>
    <button id="resetSplitBtn" type="button" hidden>重新拆圖</button>
@@ -706,7 +706,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="preview-frame">
      <div class="imgbox" id="resultBox">
       <img id="resultImg" alt="成品預覽" hidden>
-      <div id="splitGroupOutput" aria-label="這頁拆圖的成品預覽" hidden></div>
+      <div id="splitGroupOutput" aria-label="全部拆圖的成品預覽" hidden></div>
       <div class="placeholder" id="resultPh">尚未產生成品</div>
      </div>
     </div>
