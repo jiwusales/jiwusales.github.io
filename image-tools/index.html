@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-history-refresh-3'){u.searchParams.set('v','20261220-history-refresh-3');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261222-history-tab-1'){u.searchParams.set('v','20261222-history-tab-1');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -578,6 +578,68 @@ async function copyUrl(){
 }
 </script>
 <script>
+/* Same-origin, top-level tab handoff. Cross-origin or unsupported browsers keep the opener bridge. */
+function jiwuCutoutTabBus(role){
+ if(window.top!==window||typeof BroadcastChannel!=='function')return null;
+ let bus;try{bus=new BroadcastChannel('jiwu-image-editor-tab-v1');}catch{return null;}
+ const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ const valid=value=>typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);
+ const inherited=role==='tool'?new URLSearchParams(location.search).get('tabPeer'):'';
+ const self=valid(inherited)?inherited:makeId();
+ const peers=new Map(), ports=new Map(),pending=new Map();
+ const send=(to,op,x)=>bus.postMessage({from:self,to,role,op,...x});
+ const listeners=new Set();let redirecting=false;
+ function proxy(id){
+  if(peers.has(id))return peers.get(id);
+  let checked=Date.now(),dead=false,probe=0;
+  const peer={
+   id,get closed(){const now=Date.now();if(!dead&&now-probe>2500){probe=now;send(id,'ping',{});}return dead||now-checked>180000;},
+   touch(){checked=Date.now();},bye(){dead=true;},
+   focus(){send(id,'focus',{});},
+   postMessage(data,origin,transfer=[]){
+    if(origin!==location.origin&&origin!=='*')return;
+    const port=transfer[0];
+    let key='';
+    if(port){key=makeId();const ttl=setTimeout(()=>{ports.delete(key);port.close();},22*60000);ports.set(key,{port,id,ttl});port.start();}
+    send(id,'message',{data,key});
+   }
+  };peers.set(id,peer);return peer;
+ }
+ bus.onmessage=({data:m})=>{
+  if(!m||!valid(m.from)||m.from===self||m.role===(role)||!['admin','tool'].includes(m.role)||(m.to!==self&&!(m.to==='*'&&m.op==='find')))return;
+  if(m.op==='find'&&role==='tool'){send(m.from,'offer',{probe:m.probe,kind:m.kind,at:document.hidden?0:Date.now()});return;}
+  if(m.op==='offer'&&role==='admin'){const task=pending.get(m.probe);if(task&&(task.kind!=='history'||m.kind==='history'))task.offers.push(m);return;}
+  const existing=peers.get(m.from);
+  if(m.op==='ping'&&existing){send(m.from,'pong',{});return;}
+  if(m.op==='pong'&&existing){existing.touch();return;}
+  if(m.op==='bye'&&existing){existing.bye();return;}
+  if(m.op==='focus'&&role==='tool'&&existing){try{window.focus();}catch{};return;}
+  if(m.op==='claim'&&role==='tool'&&typeof m.request==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(m.request)){for(const fn of listeners)fn(proxy(m.from),m.request,m.kind==='history'?'history':'product');return;}
+  if(m.op==='reply'){
+   const entry=ports.get(m.key);if(!entry||entry.id!==m.from)return;
+   entry.port.postMessage(m.data);
+   if(m.data?.started!==true&&m.data?.setup!==true){ports.delete(m.key);clearTimeout(entry.ttl);entry.port.close();}
+   return;
+  }
+  if(m.op!=='message'||!existing||existing.closed||!m.data||typeof m.data.type!=='string'||!m.data.type.startsWith('jiwu-'))return;
+  existing.touch();
+  const reply=valid(m.key)?{postMessage:d=>send(m.from,'reply',{key:m.key,data:d}),close(){}}:null;
+  const ev=new MessageEvent('message',{origin:location.origin,data:m.data});
+  Object.defineProperties(ev,{source:{value:existing},ports:{value:reply?[reply]:[]}});
+  window.dispatchEvent(ev);
+ };
+ window.addEventListener('pagehide',event=>{
+  if(event.persisted)return;
+  if(!redirecting)for(const id of peers.keys())send(id,'bye',{});
+  for(const entry of ports.values()){clearTimeout(entry.ttl);entry.port.close();}
+  bus.close();
+ });
+ return {id:self,restore:proxy, redirect(){redirecting=true;},onClaim:handler=>listeners.add(handler), find:(kind='product')=>new Promise(resolve=>{
+  const probe=makeId(),offers=[];pending.set(probe,{offers,kind});send('*','find',{probe,kind});
+  setTimeout(()=>{pending.delete(probe);const m=offers.sort((a,b)=>Number(b.at)-Number(a.at))[0];resolve(m?proxy(m.from):null);},230);
+ }),claim:(editor,request,kind='product')=>send(editor.id,'claim',{request,kind})};
+}
+
 (() => {
  'use strict';
  const byId=id=>document.getElementById(id);
@@ -593,6 +655,46 @@ async function copyUrl(){
   const status=byId('ji-error');
   status.hidden=!message;status.textContent=message;date.setAttribute('aria-invalid',String(!!message));
  };
+ let historyEditorBus=null,historyEditBusy=false;
+ async function openHistoryImageEditor(item){
+  if(historyEditBusy||!window.jiwuTools?.authenticated)return;
+  if(typeof item.path!=='string'||!/^(?:images|images_1350)\/.+\.(?:png|jpe?g|gif|webp)$/i.test(item.path)||
+     !item.path.split('/').every(part=>part&&part!=='.'&&part!=='..'&&!part.includes(String.fromCharCode(92))&&[...part].every(c=>c.charCodeAt(0)>=32&&c.charCodeAt(0)!==127))||!validSHA(item.sha)){
+   showMessage('無法辨識這張圖片的版本，請重新查詢後再編輯。');return;
+  }
+  historyEditBusy=true;
+  const ticket={path:item.path,sha:item.sha,revision:item.revision,overwrite:item.overwrite===true,name:item.name};
+  const returnState={...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY};
+  try{
+   historyEditorBus??=jiwuCutoutTabBus('admin');
+   const editor=historyEditorBus?await historyEditorBus.find('history'):null;
+   if(!editor){
+    sessionStorage.setItem('jiwu_image_history_return',JSON.stringify(returnState));
+    sessionStorage.setItem('jiwu_image_edit',JSON.stringify(ticket));
+    location.href='./remove.html?edit=history&v=20261220-split-format-1';
+    return;
+   }
+   const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+   editor.focus();
+   const status=await new Promise(resolve=>{
+    const finish=message=>{clearTimeout(timeout);window.removeEventListener('message',receive);resolve(message);};
+    const receive=event=>{
+     if(event.origin!==location.origin||event.source!==editor||event.data?.requestId!==requestId)return;
+     if(event.data.type==='jiwu-image-history-edit-ready'){
+      editor.postMessage({type:'jiwu-image-history-edit-source',requestId,ticket,returnState},location.origin);
+      finish('已請修圖分頁開啟「'+ticket.name+'」。完成覆蓋後，這裡會自動更新。');
+     }else if(event.data.type==='jiwu-image-history-edit-rejected'){
+      finish(String(event.data.message||'修圖分頁有尚未完成的圖片。').slice(0,220));
+     }
+    };
+    const timeout=setTimeout(()=>finish('修圖分頁沒有回應，請確認原分頁後再試。'),4500);
+    window.addEventListener('message',receive);
+    historyEditorBus.claim(editor,requestId,'history');
+   });
+   showMessage(status);
+  }catch(e){showMessage('無法開啟修圖：'+String(e.message||e).slice(0,180));}
+  finally{historyEditBusy=false;}
+ }
  function parseDate(){
   const value=date.value.trim();
   if(!value)return '';
@@ -615,7 +717,7 @@ async function copyUrl(){
     filter={date:parseDate(),folder:folder.value};
     page=Number.isInteger(restored.page)&&restored.page>0?restored.page:1;
    }
-   history.replaceState(null,'',location.pathname+'?v=20261220-history-refresh-3'+location.hash);
+   history.replaceState(null,'',location.pathname+'?v=20261222-history-tab-1'+location.hash);
   }catch{}
  }
  const validSHA=value=>/^[a-f0-9]{40}$/i.test(value||'');
@@ -661,11 +763,7 @@ async function copyUrl(){
    try{await navigator.clipboard.writeText(item.url);copy.textContent='已複製';setTimeout(()=>copy.textContent='複製',1600);}
    catch{prompt('請複製圖片網址',item.url);}
   };
-  edit.onclick=()=>{
-   sessionStorage.setItem('jiwu_image_history_return',JSON.stringify({...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY}));
-   sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path:item.path,sha:item.sha,revision:item.revision,overwrite:item.overwrite===true,name:item.name}));
-   location.href='./remove.html?edit=history&v=20261220-split-format-1';
-  };
+  edit.onclick=()=>openHistoryImageEditor(item);
   del.setAttribute('aria-label','刪除 '+item.name);
   del.onclick=async()=>{
    if(del.disabled)return;
