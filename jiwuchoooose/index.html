@@ -504,7 +504,7 @@ function layoutHistoryFooter(){
  if(firstCard){
   const footerTop=historyFooter.getBoundingClientRect().top;
   const naturalBottom=firstCard.getBoundingClientRect().bottom-historyFooterShift;
-  historyFooterShift=footerTop-naturalBottom-10;
+  historyFooterShift=footerTop-naturalBottom-15;
   historySection.style.setProperty('--history-footer-shift',historyFooterShift+'px');
  }
  updateHistoryArrows();
