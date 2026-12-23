@@ -119,7 +119,8 @@ nav.bar a,nav.bar a:visited,nav.bar a:hover,nav.bar a:active{color:#fff;text-dec
 .collection-guide[hidden],.summon[hidden],.buddy-buy[hidden]{display:none!important}
 .buddy-buy{position:absolute;grid-row:3/4;top:0;left:50%;transform:translate(-50%,-5px);margin-top:7px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.12;font-size:15px;letter-spacing:.06em;text-indent:.06em;font-weight:730;color:#E78790;text-decoration:none;white-space:nowrap}
 @media(max-height:730px){.buddy-buy{margin-top:3px}}
-.history-buy{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:inline-block;align-self:center;white-space:nowrap;font-size:10px;line-height:1.25;color:#FAB460;border:1px solid #FAB460;border-radius:999px;background:transparent;text-decoration:none;font-weight:700;padding:2px 4px 0}
+.history-buy{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:grid;place-items:center;box-sizing:border-box;height:16px;white-space:nowrap;font-size:10px;line-height:1;color:#FAB460;border:1px solid #FAB460;border-radius:999px;background:transparent;text-decoration:none;font-weight:700;padding:0 4px;text-align:center}
+.history-buy-label{display:block;line-height:1;transform:translateY(-.6px)}
 .history-item.with-buy{position:relative;padding-bottom:23px}
 .history-item.with-buy figcaption{flex:none}
 .history-item.with-buy img{height:48px;min-height:0}
@@ -290,8 +291,6 @@ main{--history-base:103px;--history-lines:1;--history-extra:max(0px,calc(var(--h
 
 @media(max-width:600px),(max-width:779px) and (pointer:coarse){
  main{--history-base:108px}
- .history-buy{display:grid;place-items:center;min-height:16px;padding:0 4px;text-align:center}
- .history-buy-label{display:block;position:relative;top:-.6px}
  .ring .summon{transform:translateY(-8px)}
  .ring.has-doll .summon{transform:translateY(-8.5px)}
  .ring .buddy-buy{transform:translateX(-50%)}
@@ -361,11 +360,11 @@ const photoURL=(s)=>{
  return u.href;}catch{return '';}
 };
 const roleName=(role,row)=>['其他角色','綜合角色'].includes(role)?(['綜合角色','其他','動物','食物','水族','福袋','人魚島'].includes(row.type)?'':row.type):role;
-const nonToyTypes=new Set(['鐵牌','扭蛋']);
+const extraSummonTypes=new Set(['扭蛋','其他','景品','地區','台','韓','港','中']);
 function eligibleToy(row){
- if(nonToyTypes.has(row.type)||!row.name)return false;
+ if(!row.name||row.type==='鐵牌')return false;
+ if(extraSummonTypes.has(row.type))return true;
  if(/徽章|髮箍|髮圈|髮夾|立牌|壓克力|亞克力|收納包|卡套|證件套|零錢包|束口袋|環保袋|提袋|推車|娃衣|娃服|帽子配件|貼紙|方巾|毛巾卷|鑰匙圈|捲尺|磁鐵公仔|軟膠公仔|玻璃杯|手機架|面紙套|娃頭鏡|伸縮證件|薯條夾/.test(row.name))return false;
- if(row.type==='景品'||row.type==='其他')return /娃|趴|絨|毛絨|ぬいぐるみ|抱枕|手捧|指偶/.test(row.name);
  return true;
 }
 function parseRows(text,pool,role){
@@ -450,7 +449,7 @@ function parsePublishedShop(text,pool){
  const routeCounts=new Map(),skuCounts=new Map();for(const r of visible){const k=r.role+'|'+normalized(r.name);routeCounts.set(k,(routeCounts.get(k)||0)+1);if(r.sku)skuCounts.set(r.sku,(skuCounts.get(r.sku)||0)+1);}
  const seen=new Set(),eligible=[];
  for(const r of visible){
-  if(!['娃','吊娃'].includes(r.kind)||!r.role||!r.photo||/^(0|n)$/i.test(r.price)||r.warehouse==='-'||(/^(true|1|缺貨|是)$/i.test(r.shortage)&&!active(r.warehouse)&&!active(r.store)))continue;
+  if(!(['娃','吊娃'].includes(r.kind)||extraSummonTypes.has(r.kind))||!r.role||!r.photo||/^(0|n)$/i.test(r.price)||r.warehouse==='-'||(/^(true|1|缺貨|是)$/i.test(r.shortage)&&!active(r.warehouse)&&!active(r.store)))continue;
   const routeKey=r.role+'|'+normalized(r.name),uniqueSKU=!!r.sku&&skuCounts.get(r.sku)===1;if(!uniqueSKU&&routeCounts.get(routeKey)!==1)continue;
   const id='shop:'+pool+':'+(r.sku||routeKey);if(seen.has(id))continue;seen.add(id);
   const url='/jiwu_menu/'+cfg.key+'.html?'+new URLSearchParams(uniqueSKU?{sku:r.sku}:{name:r.name,role:r.role}).toString();
