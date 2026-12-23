@@ -323,7 +323,7 @@ main{--history-base:103px;--history-lines:1;--history-extra:max(0px,calc(var(--h
  <g class="sigil-rotate">
    <circle class="sigil-travel sigil-pin" cx="150" cy="150" r="144.5" pathLength="100" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 47 3 47" stroke-dashoffset="11"/>
  </g>
-</svg><div class="ring-body"><p class="question" aria-hidden="true">?</p><img class="doll" hidden alt=""><p class="name" hidden aria-live="polite"></p><button class="summon" type="button">召喚寶寶</button><a class="buddy-buy" hidden target="_blank" rel="noopener noreferrer"><span>點我帶寶寶回家</span><span class="buddy-buy-emote">(*˙˘˙*)</span></a><div class="collection-guide" hidden role="status"></div></div></div>
+</svg><div class="ring-body"><p class="question" aria-hidden="true">?</p><img class="doll" hidden alt=""><p class="name" aria-live="polite">出門小夥伴</p><button class="summon" type="button">召喚寶寶</button><a class="buddy-buy" hidden target="_blank" rel="noopener noreferrer"><span>點我帶寶寶回家</span><span class="buddy-buy-emote">(*˙˘˙*)</span></a><div class="collection-guide" hidden role="status"></div></div></div>
 <section class="history" aria-label="召喚紀錄"><h2>召喚紀錄</h2><div class="history-row"><div class="history-strip" tabindex="0" aria-label="橫向瀏覽召喚紀錄"></div><button type="button" class="history-side-arrow prev" aria-label="向左瀏覽" hidden><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M8.8 3.4 5.2 7l3.6 3.6"/></svg></button><button type="button" class="history-side-arrow next" aria-label="向右瀏覽" hidden><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5.2 3.4 8.8 7l-3.6 3.6"/></svg></button></div></section></main>
 <nav class="bar" aria-label="吉物網站"><a href="https://jiwusales.github.io/jiwusales_chiikawa/" target="_blank" rel="noopener">吉伊圖鑑</a><span aria-hidden="true">｜</span><a href="https://jiwusales.github.io/jiwu_menu/" target="_blank" rel="noopener">JIWU官網</a><span aria-hidden="true">｜</span><a href="https://jiwusales.github.io/jiwusales_nagano/" target="_blank" rel="noopener">白熊圖鑑</a></nav>
 <script>
@@ -698,7 +698,7 @@ function paint(resetScroll=true){const oldScroll=strip.scrollLeft;
 }
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
  if(summoning)return;filter=button.dataset.filter;document.querySelectorAll('[data-filter]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.filter===filter));
- if(current&&!selected(current.pool)){current=null;image.hidden=true;name.hidden=true;ring.classList.remove('has-doll');summon.textContent='召喚寶寶';question.hidden=false;}
+ if(current&&!selected(current.pool)){current=null;image.hidden=true;name.hidden=false;name.textContent='出門小夥伴';ring.classList.remove('has-doll');ring.dataset.phase='idle';summon.textContent='召喚寶寶';question.hidden=false;}
  syncEmpty();fallbackIfNeeded();
 }));
 // Owner-supplied animation artwork, embedded and decoded before cycling.
@@ -731,7 +731,7 @@ summon.addEventListener('click',async()=>{
  }else if(current){image.src=current.photo;image.hidden=false;}
  else{image.hidden=true;question.hidden=false;}
  ring.classList.toggle('has-doll',!!current);ring.dataset.phase=current?'result':'idle';
- name.hidden=!current;name.textContent=current?current.name+current.role:'';
+ name.hidden=false;name.textContent=current?current.name+current.role:'出門小夥伴';
  summon.textContent=current?'再來一個寶':'召喚寶寶';summon.disabled=false;
  document.querySelectorAll('[data-filter]').forEach(el=>el.disabled=false);summoning=false;if(ready)paint();syncEmpty();fallbackIfNeeded();if(refreshDeferred){refreshDeferred=false;refreshOwned();}
 });
