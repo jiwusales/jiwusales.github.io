@@ -361,8 +361,10 @@ const photoURL=(s)=>{
 };
 const roleName=(role,row)=>['其他角色','綜合角色'].includes(role)?(['綜合角色','其他','動物','食物','水族','福袋','人魚島'].includes(row.type)?'':row.type):role;
 const extraSummonTypes=new Set(['扭蛋','其他','景品','地區','台','韓','港','中']);
-function eligibleToy(row){
- if(!row.name||row.type==='鐵牌')return false;
+function eligibleToy(row,pool,role){
+ if(!row.name)return false;
+ if((pool==='chi'&&role==='其他角色')||(pool==='bear'&&role==='綜合角色'))return true;
+ if(row.type==='鐵牌')return false;
  if(extraSummonTypes.has(row.type))return true;
  if(/徽章|髮箍|髮圈|髮夾|立牌|壓克力|亞克力|收納包|卡套|證件套|零錢包|束口袋|環保袋|提袋|推車|娃衣|娃服|帽子配件|貼紙|方巾|毛巾卷|鑰匙圈|捲尺|磁鐵公仔|軟膠公仔|玻璃杯|手機架|面紙套|娃頭鏡|伸縮證件|薯條夾/.test(row.name))return false;
  return true;
@@ -388,7 +390,7 @@ function ownedDolls(groups,storage={read,list,dict}){
  const countById=storage.dict(SHARED),prior=storage.dict(PREVIOUS),eligible=[];
  for(const g of groups)for(const row of g.items){
   const {pool,role}=g;
-  if(!row||typeof row.name!=='string'||!eligibleToy(row))continue;
+  if(!row||typeof row.name!=='string'||!eligibleToy(row,pool,role))continue;
   const key=keyFor(role,row),shared=pool==='chi'&&typeof row.sharedId==='string'&&row.sharedId&&Array.isArray(row.sharedRoles)&&row.sharedRoles.length>1;
   const legacyQty=(target,k)=>ownLists.get(pool+':'+target)?.has(k)?Math.max(1,qty(quantities.get(pool+':'+target)?.[k])):0;
   const owned=shared?(own(countById,row.sharedId)?qty(countById[row.sharedId]):prior[row.sharedId]===false?0:Math.max(prior[row.sharedId]===true?1:0,...row.sharedRoles.map(target=>legacyQty(target,keyFor(target,row))))):legacyQty(role,key);
