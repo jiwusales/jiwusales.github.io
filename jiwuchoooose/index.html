@@ -90,7 +90,7 @@ html,.bar{background:#F4B9B8}
 @media(prefers-reduced-motion:reduce){.ring[data-phase=summoning] .sigil-rotate{animation:none}}
 
 .ring{container-type:inline-size}
-.ring .question{font-size:min(220px,70cqw);line-height:.82;transform:translateY(-6px);pointer-events:none}
+.ring .question{font-size:min(220px,70cqw);line-height:.82;transform:translate(.0055em,-6px);pointer-events:none}
 
 .buddy-heading{margin-top:auto;margin-bottom:16px;text-align:center;flex:none}
 .buddy-heading .logo{margin:0 auto 4px}
@@ -111,7 +111,7 @@ a.bar,a.bar:visited,a.bar:hover,a.bar:active{display:block;color:#fff;text-decor
 .collection-guide{grid-row:3;line-height:1.45;font-size:13px;color:#80616D;text-align:center;align-self:start}
 .collection-guide a{color:#8B3D60;display:inline-block;padding:3px 4px;text-underline-offset:3px}
 .collection-guide[hidden],.summon[hidden],.buddy-buy[hidden]{display:none!important}
-.buddy-buy{position:absolute;grid-row:3/4;top:0;left:50%;transform:translate(-50%,-5px);margin-top:7px;min-height:44px;display:grid;place-items:center;font-size:15px;letter-spacing:.06em;font-weight:730;color:#E78790;text-decoration:none;white-space:nowrap}
+.buddy-buy{position:absolute;grid-row:3/4;top:0;left:50%;transform:translate(-50%,-5px);margin-top:7px;min-height:44px;display:grid;place-items:center;font-size:15px;letter-spacing:.06em;text-indent:.06em;font-weight:730;color:#E78790;text-decoration:none;white-space:nowrap}
 @media(max-height:730px){.buddy-buy{margin-top:3px}}
 .history-buy{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);display:inline-block;align-self:center;white-space:nowrap;font-size:10px;line-height:1.25;color:#FAB460;border:1px solid #FAB460;border-radius:999px;background:transparent;text-decoration:none;font-weight:700;padding:1px 4px}
 .history-item.with-buy{position:relative;padding-bottom:23px}
@@ -120,6 +120,9 @@ a.bar,a.bar:visited,a.bar:hover,a.bar:active{display:block;color:#fff;text-decor
 @media(max-height:620px){.history-item.with-buy img{height:37px}}
 .history-item figcaption{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .ring .name{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
+.ring .ring-body,.ring.has-doll .ring-body{grid-template-columns:minmax(0,1fr)}
+.ring .question,.ring .doll,.ring .name,.ring .summon,.ring .collection-guide{grid-column:1;justify-self:center}
+.ring .name{text-align:center;text-indent:.04em}
 .ring .name[hidden]{display:none}
 .ring[data-phase=summoning] .name{display:block;overflow:visible}
 </style>
