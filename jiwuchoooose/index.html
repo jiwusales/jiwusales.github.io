@@ -508,7 +508,7 @@ function wishGroup(pool,role){
  }
  return wishGroupCache.get(key);
 }
-const wishName=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/s+/g,'');
+const wishName=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 function nativeWish(row,role,pool){
  const roles=pool==='chi'&&row.sharedId&&Array.isArray(row.sharedRoles)?[role,...row.sharedRoles.filter(r=>r!==role&&BUCKETS[pool].roles.includes(r))]:[role];
  const variants=roles.map(role=>({key:keyFor(role,row),item:{...row,role}}));
