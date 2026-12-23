@@ -586,12 +586,44 @@ function historyCaptionLines(product,role){
  for(const part of [main,sub]){let line='',used=0;for(const ch of part){const w=width(ch);if(used+w>5){rows.push(line);line='';used=0;}line+=ch;used+=w;}if(line)rows.push(line);}
  return rows;
 }
-function paint(resetScroll=true){const oldScroll=strip.scrollLeft;let longest=1;
+const captionMetrics=document.createElement('canvas').getContext('2d');
+const captionSource=new WeakMap();
+function fitHistoryCaptions(){
+ const captions=[...strip.querySelectorAll('figcaption')];if(!captions.length)return;
+ const available=captions[0].parentElement.clientWidth-1;if(available<=0)return;
+ const style=getComputedStyle(captions[0]),base=matchMedia('(max-width:320px)').matches?9.5:10;
+ if(captionMetrics)captionMetrics.font=style.fontWeight+' '+base+'px '+style.fontFamily;
+ const measure=line=>captionMetrics?captionMetrics.measureText(line).width:captionChars(line).length*base;
+ for(const caption of captions){
+  const [product,role]=captionSource.get(caption)||['',''];
+  let rows=historyCaptionLines(product,role);
+  if(rows.length>2){
+   const main=captionChars(product),sub=captionChars(role),all=[...main,...sub];
+   let best=Infinity;
+   const last=main.length>1?main.length-1:all.length-1;
+   for(let i=1;i<=last;i++){
+    const left=all.slice(0,i).join('').trimEnd(),right=all.slice(i).join('').trimStart();
+    const size=Math.max(measure(left),measure(right));
+    if(size<best){best=size;rows=[left,right];}
+   }
+  }
+  const maxWidth=Math.max(1,...rows.map(measure)),fontSize=Math.min(base,base*available/maxWidth);
+  caption.style.fontSize=fontSize<base?fontSize.toFixed(3)+'px':'';
+  caption.style.lineHeight=fontSize<base?(fontSize*1.3).toFixed(3)+'px':'';
+  caption.replaceChildren(...rows.map(line=>{const span=document.createElement('span');span.className='history-caption-line';span.textContent=line;return span;}));
+ }
+}
+let captionStripWidth=0;
+if(typeof ResizeObserver==='function')new ResizeObserver(entries=>{
+ const w=entries[0].contentRect.width;if(w!==captionStripWidth){captionStripWidth=w;fitHistoryCaptions();}
+}).observe(strip);
+document.fonts?.ready.then(fitHistoryCaptions);
+function paint(resetScroll=true){const oldScroll=strip.scrollLeft;
  strip.replaceChildren(...(history.length?history:Array(10).fill(null)).map(entry=>{
   const card=document.createElement('figure');card.className='history-item'+(entry?'':' empty');
-  if(entry){const icon=new Image();icon.src=entry.photo;icon.alt='';icon.loading='lazy';icon.decoding='async';icon.draggable=false;const caption=document.createElement('figcaption'); const {name:product,role}=entry;const rows=historyCaptionLines(product,role);longest=Math.max(longest,rows.length);for(const line of rows){const span=document.createElement('span');span.className='history-caption-line';span.textContent=line;caption.append(span);}card.style.setProperty('--role',ink[entry.role]||'#d6afbd');card.append(icon,caption);addHistoryHeart(card,entry);if(entry.origin==='shop'){const link=document.createElement('a');link.className='history-buy';link.href=entry.buyURL;link.target='_blank';link.rel='noopener noreferrer';link.textContent='吉物買買';card.classList.add('with-buy');card.append(link);}}else card.setAttribute('aria-hidden','true');
+  if(entry){const icon=new Image();icon.src=entry.photo;icon.alt='';icon.loading='lazy';icon.decoding='async';icon.draggable=false;const caption=document.createElement('figcaption'); const {name:product,role}=entry;captionSource.set(caption,[product,role]);card.style.setProperty('--role',ink[entry.role]||'#d6afbd');card.append(icon,caption);addHistoryHeart(card,entry);if(entry.origin==='shop'){const link=document.createElement('a');link.className='history-buy';link.href=entry.buyURL;link.target='_blank';link.rel='noopener noreferrer';link.textContent='吉物買買';card.classList.add('with-buy');card.append(link);}}else card.setAttribute('aria-hidden','true');
   return card;
- }));strip.closest('main').style.setProperty('--history-lines',longest);strip.scrollLeft=resetScroll?0:oldScroll;strip.classList.toggle('can-pan',history.length>5);
+ }));fitHistoryCaptions();strip.scrollLeft=resetScroll?0:oldScroll;strip.classList.toggle('can-pan',history.length>5);
 }
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
  if(summoning)return;filter=button.dataset.filter;document.querySelectorAll('[data-filter]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.filter===filter));
