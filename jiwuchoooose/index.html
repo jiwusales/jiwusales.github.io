@@ -550,8 +550,21 @@ const coinViewportKey=()=>stars.clientWidth+':'+matchMedia('(max-height:590px)')
 function drawSummonStars(count){
  shownCoinCount=count;coinMeasureKey=coinViewportKey();
  const compact=matchMedia("(max-height:590px)").matches,width=stars.clientWidth||300,scale=width/300,radius=147.5,mid=(count-1)/2;
- const sizes=Array.from({length:count},(_,i)=>(17-Math.min(Math.abs(i-mid),2)*2.6)*1.05*1.10*1.10*1.10*(compact ? .81 : 1));
- const angles=coinAngles(count,sizes,compact,scale,radius);
+ const sizes=Array.from({length:count},(_,i)=>(17-Math.min(Math.abs(i-mid),2)*2.6)*1.05*1.10*1.10*1.10*1.50*(compact ? .81 : 1));
+ const previousAngles=coinAngles(count,sizes.map(size=>size/1.5),compact,scale,radius);
+ const angles=previousAngles.map(angle=>angle*1.5);
+ const r=radius*scale;
+ for(let i=Math.ceil(mid);i<count;i++){
+  if(i===mid)continue;
+  const j=count-1-i;
+  const shift=step=>{for(let k=i;k<count;k++){angles[k]+=step;angles[count-1-k]=-angles[k];}};
+  for(let attempt=0;attempt<36;attempt++){
+   const near=coinOutlineGap(angles[i-1],angles[i],sizes[i-1],sizes[i],r);
+   const mirror=coinOutlineGap(angles[j],angles[j+1],sizes[j],sizes[j+1],r);
+   if(Math.min(near,mirror)>=1.4)break;
+   shift(.35/r);
+  }
+ }
  stars.querySelector("g").replaceChildren(...angles.map((angle,i)=>{
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),coin=document.createElementNS('http://www.w3.org/2000/svg','use');
   if(count===7&&i===3)svg.style.color='#E7625F';
