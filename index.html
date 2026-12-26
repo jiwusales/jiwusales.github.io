@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nosnippet,noimageindex">
+<meta name="referrer" content="no-referrer">
 <title></title>
 <link rel="icon" type="image/png" sizes="180x180" href="https://jiwusales.github.io/icons/jiwu-store-20261105.png">
 <link rel="apple-touch-icon" sizes="180x180" href="https://jiwusales.github.io/icons/jiwu-store-20261105.png">
@@ -11,7 +12,15 @@
 
 <script>
 const code=location.hash.slice(1)||new URL(location.href).searchParams.get('code')||'';
-location.replace('https://jiwusales.github.io/jiwu_menu/'+(/^[a-f0-9]{6,8}$/.test(code)?'NEWGOODS.html?short='+encodeURIComponent(code):''));
+if(code.startsWith('pay')){
+ (async()=>{try{
+ const m=/^pay([A-Za-z0-9_-]{22})(\.d)?$/.exec(code);if(!m||!location.hash)throw Error();
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jiwu-payment-v2:'+m[1])));
+ const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+ const u=new URL('https://jiwu-mac-relay.jiwusales.workers.dev/functions/v1/jiwu-admin-test');
+ u.searchParams.set('paymentCard',token);if(m[2])u.searchParams.set('part','details');location.replace(u.href);
+ }catch{document.body.textContent='匯款連結無效，請向吉物索取正確連結。';}})();
+}else location.replace('https://jiwusales.github.io/jiwu_menu/'+(/^[a-f0-9]{6,8}$/.test(code)?'NEWGOODS.html?short='+encodeURIComponent(code):''));
 </script>
 </head>
 <body></body>
