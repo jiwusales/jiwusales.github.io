@@ -424,7 +424,9 @@ html.night{background:var(--sky);color-scheme:dark}
 .night .ring[data-phase=result] .photo-frame{filter:url(#photo-rim)}
 
 
-.night .summon-stars .lilac-coin{overflow:visible;filter:drop-shadow(0 0 2px rgba(230,213,224,.94)) drop-shadow(0 0 5px rgba(230,213,224,.72))}
+.night .summon-stars .lilac-coin{overflow:visible}
+/* Real SVG gradient, not a nested SVG CSS filter, so the lilac halo also renders on iOS. */
+.summon-stars .lilac-halo{pointer-events:none}
 /* Reserve the logo and history before the first layout, including slow reloads. */
 .logo-layer .logo{aspect-ratio:500/166}
 .history-strip:empty{min-height:var(--history-base)}
@@ -768,12 +770,25 @@ function drawSummonStars(count){
    shift(.35/r);
   }
  }
- stars.querySelector("g").replaceChildren(...angles.map((angle,i)=>{
+ const ns='http://www.w3.org/2000/svg';
+ const defs=stars.querySelector('defs');
+ if(!defs.querySelector('#lilac-coin-halo')){
+  const gradient=document.createElementNS(ns,'radialGradient');gradient.id='lilac-coin-halo';
+  for(const [offset,opacity] of [[0,0],[.29,0],[.44,.15],[.56,.68],[.67,.40],[.81,.12],[1,0]]){
+   const stop=document.createElementNS(ns,'stop');stop.setAttribute('offset',offset);stop.setAttribute('stop-color','#E6D5E0');stop.setAttribute('stop-opacity',opacity);gradient.append(stop);
+  }
+  defs.append(gradient);
+ }
+ stars.querySelector("g").replaceChildren(...angles.flatMap((angle,i)=>{
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),coin=document.createElementNS('http://www.w3.org/2000/svg','use');
   if(count===7&&i===3){svg.style.color=night?'#E6D5E0':'#E7625F';if(night)svg.classList.add('lilac-coin');}
   svg.setAttribute('viewBox','0 0 24 24');coin.setAttribute('href',night?'#night-coin':'#summon-coin');coin.setAttribute('width',24);coin.setAttribute('height',24);
   const x=150+radius*Math.sin(angle),y=150-radius*Math.cos(angle),size=sizes[i]/scale;
-  svg.setAttribute('x',x-size/2);svg.setAttribute('y',y-size/2);svg.setAttribute('width',size);svg.setAttribute('height',size);svg.append(coin);return svg;
+  svg.setAttribute('x',x-size/2);svg.setAttribute('y',y-size/2);svg.setAttribute('width',size);svg.setAttribute('height',size);svg.append(coin);
+   if(night&&count===7&&i===3){
+    const halo=document.createElementNS(ns,'ellipse');halo.setAttribute('class','lilac-halo');halo.setAttribute('cx',x);halo.setAttribute('cy',y);halo.setAttribute('rx',size*.79);halo.setAttribute('ry',size*.86);halo.setAttribute('transform','rotate(17 '+x+' '+y+')');halo.setAttribute('fill','url(#lilac-coin-halo)');return [halo,svg];
+   }
+   return [svg];
  }));
 }
 const refreshCoins=()=>{if(shownCoinCount&&ring.dataset.phase==='result'&&coinMeasureKey!==coinViewportKey())drawSummonStars(shownCoinCount);};
