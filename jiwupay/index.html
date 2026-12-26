@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,nosnippet,noimageindex"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>吉物販售｜匯款資訊</title><style>body{font:16px system-ui;color:#514237;text-align:center;padding:40px 20px;background:#fff}</style></head>
+<body><p id="status">正在開啟吉物匯款資訊…</p><script>
+(async()=>{try{const m=/^#([A-Za-z0-9_-]{22})(\.d)?$/.exec(location.hash);if(!m)throw Error();
+const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jiwu-payment-v2:'+m[1])));
+const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+const u=new URL('https://jiwu-mac-relay.jiwusales.workers.dev/functions/v1/jiwu-admin-test');u.searchParams.set('paymentCard',token);if(m[2])u.searchParams.set('part','details');location.replace(u.href);
+}catch{document.getElementById('status').textContent='匯款連結無效，請向吉物索取正確連結。';}})();
+</script></body></html>
