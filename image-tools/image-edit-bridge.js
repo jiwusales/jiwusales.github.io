@@ -41,12 +41,13 @@ async function catalogImageDataURL(value){
 export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch},root=window){
  const params=new URLSearchParams(root.location.search);
  let requestId=params.get('request')||'',parentOrigin=params.get('parentOrigin')||'';
- const opener=root.opener;
- const parentMode=params.get('auth')==='parent';
- const catalog=params.get('edit')==='catalog'&&parentOrigin===catalogOrigin;
- const reusableCatalog=catalog&&params.get('reuse')==='1';
- const active=(catalog||params.get('edit')==='launch'&&isProductEditorOrigin(parentOrigin))&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&!!opener;
+ let opener=root.opener;
+ let parentMode=params.get('auth')==='parent';
+ let catalog=params.get('edit')==='catalog'&&parentOrigin===catalogOrigin;
+ let reusableCatalog=catalog&&params.get('reuse')==='1';
+ let active=(catalog||params.get('edit')==='launch'&&isProductEditorOrigin(parentOrigin))&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&!!opener;
  let sourceLoading=false,sourceLoaded=false,resultUrl='',pendingUpload=null;
+ let originalTools=null;
  function post(type,extra={},id=requestId){
   if(!active)return false;
   try{if(opener.closed)return false;opener.postMessage({type,requestId:id,...extra},parentOrigin);return true;}catch{return false;}
@@ -56,7 +57,7 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   if(!root.jiwuTools)return false;
   if(root.jiwuTools.parentEditor===opener)return true;
   let busy=false;
-  const original=root.jiwuTools;
+  const original=originalTools??root.jiwuTools;originalTools=original;
   async function upload(dataUrl){
    if(busy)throw Error('圖片正在上傳，請稍候。');
    if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/png;base64,'))throw Error('請上傳去背成品。');
@@ -146,14 +147,33 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   catch(error){sourceError(error?.message||'商品圖片載入失敗');}
   finally{sourceLoading=false;}
  }
+ // A standalone tool tab can be adopted by a verified catalog editor without reloading or losing an in-flight image.
+ function adoptCatalog(peer,origin,id){
+  const allowed=origin===catalogOrigin||(origin===root.location.origin&&isProductEditorOrigin(origin));
+  if(!peer||!allowed||typeof id!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(id))return false;
+  if(active&&catalog&&peer===opener&&id===requestId){ready();return true;}
+  const reject=message=>{try{peer.postMessage({type:'jiwu-catalog-adopt-rejected',requestId:id,message},origin);}catch{}return false;};
+  if(sourceLoading||pendingUpload||root.jiwuTools?.busy)return reject('原圖仍在載入或上傳，請先完成目前操作。');
+  let reason='';
+  try{reason=onBeforeSwitch?.()||'';}catch{reason='目前無法切換圖片，請先完成修圖。';}
+  if(reason)return reject(reason);
+  opener=peer;parentOrigin=origin;requestId=id;parentMode=true;catalog=true;reusableCatalog=true;active=true;
+  sourceLoading=sourceLoaded=false;resultUrl='';
+  allowParentEditor();
+  ready();return true;
+ }
+ root.addEventListener('message',event=>{
+  if(event.data?.type==='jiwu-catalog-edit-adopt')adoptCatalog(event.source,event.origin,event.data.requestId);
+ });
  root.addEventListener('message',receive);
  root.addEventListener('tools-ready',ready);
  root.addEventListener('tools-initialized',ready);
  ready();
  return Object.freeze({
-  active,
-  catalog,
-  reusableCatalog,
+  get active(){return active;},
+  get catalog(){return catalog;},
+  get reusableCatalog(){return reusableCatalog;},
+  adoptCatalog,
   async backgroundTicket(){
    if(catalog||!active||!sourceLoaded||pendingUpload)return null;
    const id=requestId;

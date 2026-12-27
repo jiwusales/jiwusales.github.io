@@ -762,7 +762,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge}from'./image-edit-bridge.js?v=20261221-catalog-tab';
+import{createImageEditBridge}from'./image-edit-bridge.js?v=20261227-catalog-reuse';
 /* Same-origin, top-level tab handoff. Cross-origin or unsupported browsers keep the opener bridge. */
 function jiwuCutoutTabBus(role){
  if(window.top!==window||typeof BroadcastChannel!=='function')return null;
@@ -792,14 +792,14 @@ function jiwuCutoutTabBus(role){
  }
  bus.onmessage=({data:m})=>{
   if(!m||!valid(m.from)||m.from===self||m.role===(role)||!['admin','tool'].includes(m.role)||(m.to!==self&&!(m.to==='*'&&m.op==='find')))return;
-  if(m.op==='find'&&role==='tool'){send(m.from,'offer',{probe:m.probe,kind:m.kind,at:document.hidden?0:Date.now()});return;}
+  if(m.op==='find'&&role==='tool'){send(m.from,'offer',{probe:m.probe,kind:m.kind,catalog:true,at:document.hidden?0:Date.now()});return;}
   if(m.op==='offer'&&role==='admin'){const task=pending.get(m.probe);if(task&&(task.kind!=='history'||m.kind==='history'))task.offers.push(m);return;}
   const existing=peers.get(m.from);
   if(m.op==='ping'&&existing){send(m.from,'pong',{});return;}
   if(m.op==='pong'&&existing){existing.touch();return;}
   if(m.op==='bye'&&existing){existing.bye();return;}
   if(m.op==='focus'&&role==='tool'&&existing){try{window.focus();}catch{};return;}
-  if(m.op==='claim'&&role==='tool'&&typeof m.request==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(m.request)){for(const fn of listeners)fn(proxy(m.from),m.request,m.kind==='history'?'history':'product');return;}
+  if(m.op==='claim'&&role==='tool'&&typeof m.request==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(m.request)){for(const fn of listeners)fn(proxy(m.from),m.request,m.kind==='catalog'?'catalog':m.kind==='history'?'history':'product');return;}
   if(m.op==='reply'){
    const entry=ports.get(m.key);if(!entry||entry.id!==m.from)return;
    entry.port.postMessage(m.data);
@@ -2863,7 +2863,7 @@ function loadImage(src){
 let catalogLoadedPreview='';
 const imageEditBridge=createImageEditBridge({
  onBeforeSwitch(){
-  if(autoBusy||drawing||splitUploading||moveDrag||moveSelecting||$('geminiDialog').open)return '原圖仍在處理中，請先完成目前的操作。';
+  if(jiwuHistoryClaimPending||autoBusy||drawing||splitUploading||moveDrag||moveSelecting||replaceTarget||window.jiwuTools?.busy||document.querySelector('dialog[open]'))return '原圖仍在處理中，請先完成目前的操作。';
   const current=originalWork?make600Image(canvas,{...outputPosition}):'';
   const changed=current!==catalogLoadedPreview&&!!current;
   const hasSplit=stagedSplitCount()>0||splitPreviewActive&&splitQueueCurrent().length>0;
@@ -2899,6 +2899,7 @@ if(imageEditBridge.catalog){
 
 const existingToolTab=jiwuCutoutTabBus('tool');
 existingToolTab?.onClaim((peer,requestId,kind)=>{
+ if(kind==='catalog'){if(imageEditBridge.adoptCatalog(peer,location.origin,requestId)){ $('uploadCutBtn').setAttribute('aria-keyshortcuts','Meta+Shift+S');$('uploadCutBtn').title='上傳並回填商品圖片（⌘⇧S）'; }return;}
  const busy=()=>jiwuHistoryClaimPending||autoBusy||drawing||splitUploading||moveDrag||moveSelecting||
     window.jiwuTools?.busy||document.querySelector('dialog[open]')||replaceTarget||
     originalWork||stagedSplitCount()>0;
