@@ -305,8 +305,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .tool-label{color:var(--muted);font-size:13px;white-space:nowrap}
 .slider-control output{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 .slider-control input{width:100%;min-width:0;height:38px;margin:0;accent-color:var(--accent-ink)}
-.output-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.output-tools button{padding-inline:4px}
+.output-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(34px,1.25fr) repeat(2,minmax(23px,.75fr));gap:2px}
+.output-tools button{min-width:0;padding-inline:2px;white-space:nowrap}
+.workspace .output-tools .output-scale{font-size:1.15em;line-height:1;padding-inline:0}
 .output-nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .workspace .output-nudge button{min-width:0;padding-inline:0;font-size:1.15em;border-color:transparent;background:transparent;color:#594938}
 .workspace .output-nudge button:is(:active,.touch-pressed):not(:disabled){background:transparent;color:#594938;opacity:.65}
@@ -737,6 +738,8 @@ button:disabled{opacity:.52;cursor:not-allowed}
       <button id="outputBlueBtn" type="button" aria-pressed="false" title="長邊 560px，對齊底部藍線 20px">藍</button>
       <button id="outputSmallBtn" type="button" aria-pressed="false" title="長邊 400px，水平置中、底部留 40px">小</button>
       <button id="outputCenterBtn" type="button" aria-pressed="false" title="置中／回到對應底線">置中</button>
+      <button id="outputScaleUpBtn" class="output-scale" type="button" aria-label="成品等比放大 5%" title="等比放大 5%" disabled>＋</button>
+      <button id="outputScaleDownBtn" class="output-scale" type="button" aria-label="成品等比縮小 5%" title="等比縮小 5%" disabled>－</button>
      </div>
      <div class="output-nudge" role="group" aria-label="微調成品位置">
       <button type="button" data-nudge="up" aria-label="成品上移" title="上移 5 像素" disabled>↑</button>
@@ -957,6 +960,7 @@ function setDefaultOutputFormat(color,centered){
 }
 const outputPosition={x:0,y:0};
 const outputNudgeButtons=[...document.querySelectorAll('.output-nudge button')];
+const outputScaleButtons=[...document.querySelectorAll('.output-scale')];
 const outputSteps={up:[0,-5],down:[0,5],left:[-5,0],right:[5,0]};
 let loadVersion=0,autoBusy=false,resetBaseline=null,baselineIsCut=false;
 
@@ -1082,7 +1086,7 @@ $('outputCenterBtn').onclick=()=>{
  if(chosen.length){
   const center=chosen.some(piece=>!(piece.centered??outputCentered)||piece.position?.x||piece.position?.y);
   setDefaultOutputFormat(selectedSplit?.color??outputColor,center);
-  for(const piece of chosen){piece.centered=center;piece.position={x:0,y:0};}
+  for(const piece of chosen){piece.centered=center;piece.position={...piece.position,x:0,y:0};}
  }else{
   setDefaultOutputFormat(outputColor,!!(outputPosition.x||outputPosition.y)||!outputCentered);
   outputPosition.x=outputPosition.y=0;
@@ -1100,12 +1104,27 @@ for(const button of outputNudgeButtons)button.onclick=()=>{
  position.x+=dx;position.y+=dy;
  renderFinalPreview();if(selectedSplit){splitStatus.textContent='';renderSplitPieces();}
 };
+// Explicit size settings belong to the edited image or the selected split piece.
+$('outputScaleUpBtn').onclick=()=>changeOutputScale(1.05);
+$('outputScaleDownBtn').onclick=()=>changeOutputScale(.95);
+function changeOutputScale(multiplier){
+ if(!finalDataUrl||!originalWork||previewUpdating()||splitUploading||window.jiwuTools?.busy)return;
+ const chosen=showingGroup()?splitPieces:selectedSplit?[selectedSplit]:[];
+ if(chosen.length){
+  for(const piece of chosen)scaleOutputPiece(piece.source,piece.position??={x:0,y:0},piece.color??outputColor,piece.centered??outputCentered,multiplier);
+  splitStatus.textContent='';
+  renderSplitPieces();renderFinalPreview();
+ }else{
+  scaleOutputPiece(canvas,outputPosition,outputColor,outputCentered,multiplier);
+  renderFinalPreview();
+ }
+}
 function setOutputColor(color){
  if(previewUpdating()||splitUploading)return;
  const chosen=showingGroup()?splitPieces:selectedSplit?[selectedSplit]:[];
  setDefaultOutputFormat(color,selectedSplit?.centered??outputCentered);
  for(const piece of chosen){piece.color=color;piece.position={x:0,y:0};}
- if(!chosen.length)outputPosition.x=outputPosition.y=0;
+ if(!chosen.length){outputPosition.x=outputPosition.y=0;delete outputPosition.longSide;}
  refreshOutputButtons();
 }
 function paintOutputButtons(){
@@ -1768,6 +1787,7 @@ async function autoCut(kind='auto'){
    controls.forEach((el,i)=>el.disabled=states[i]);
    $('uploadCutBtn').disabled=!finalDataUrl||cutoutHandoffVersion===loadVersion;
    outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl);
+   outputScaleButtons.forEach(button=>button.disabled=!finalDataUrl);
    $('undoBtn').disabled=!history.length;
    if(typeof paintStagedCutouts==='function')paintStagedCutouts();
    editBox.style.pointerEvents='';
@@ -2368,9 +2388,10 @@ function renderFinalPreview(){
  $('uploadCutBtn').hidden=showingGroup();
  $('uploadCutBtn').disabled=!finalDataUrl||showingGroup()||!!(selectedSplit&&splitUploadUrl(selectedSplit));
  outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy);
+ outputScaleButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy||splitUploading);
 }
 
-function make600Image(source,position=null,color=outputColor,centered=outputCentered){
+function getOutputCrop(source){
  // Inspect source pixels so downsampling cannot erase faint, thin details.
  const sw0=source.width,sh0=source.height;
  const pixels=source.getContext('2d').getImageData(0,0,sw0,sh0).data;
@@ -2383,7 +2404,7 @@ function make600Image(source,position=null,color=outputColor,centered=outputCent
   }
  }
 
- if(maxX<0)return '';
+ if(maxX<0)return null;
 
  const pad=Math.ceil(3*editScale());
  const x1=Math.max(0,minX-pad);
@@ -2391,9 +2412,41 @@ function make600Image(source,position=null,color=outputColor,centered=outputCent
  const x2=Math.min(sw0,maxX+1+pad);
  const y2=Math.min(sh0,maxY+1+pad);
  const sw=x2-x1,sh=y2-y1;
- const longSide=color==='small'?400:color==='blue'?560:520;
+ return {x1,y1,sw,sh};
+}
+function presetOutputSide(color){return color==='small'?400:color==='blue'?560:520;}
+function outputMargin(color){return color==='blue'?20:40;}
+function outputSideLimit(crop,color,centered,position=null){
+ const {sw,sh}=crop,major=Math.max(sw,sh);
+ const anchorX=300+(position?.x||0);
+ const anchorY=(centered?300:600-outputMargin(color))+(position?.y||0);
+ const roomW=2*Math.min(anchorX,600-anchorX);
+ const roomH=centered?2*Math.min(anchorY,600-anchorY):anchorY;
+ return Math.max(1,Math.min(600,roomW*major/sw,roomH*major/sh));
+}
+function outputLongSide(crop,position,color,centered){
+ const preset=presetOutputSide(color);
+ if(!Number.isFinite(position?.longSide))return preset;
+ const size=Math.max(1,Math.min(position.longSide,outputSideLimit(crop,color,centered)));
+ position.longSide=size;
+ return size;
+}
+function scaleOutputPiece(source,position,color,centered,multiplier){
+ const crop=getOutputCrop(source);
+ if(!crop)return;
+ const current=outputLongSide(crop,position,color,centered);
+ // Keep the current bottom-center anchor (or image center) fixed. Cap at the
+ // canvas edge so that enlarging does not crop any pixels or shift the anchor.
+ const max=Math.min(outputSideLimit(crop,color,centered),outputSideLimit(crop,color,centered,position));
+ position.longSide=Math.max(1,Math.min(current*multiplier,max));
+}
+function make600Image(source,position=null,color=outputColor,centered=outputCentered){
+ const crop=getOutputCrop(source);
+ if(!crop)return '';
+ const {x1,y1,sw,sh}=crop;
+ const longSide=outputLongSide(crop,position,color,centered);
  const alignment=centered?'center':color;
- const margin=color==='small'?40:color==='blue'?20:40;
+ const margin=outputMargin(color);
  const scale=longSide/Math.max(sw,sh);
  const dw=Math.round(sw*scale),dh=Math.round(sh*scale);
 
@@ -2543,7 +2596,12 @@ function refreshSplitPreview(preserveMerges=true){
   renderSplitPieces();
  }
 }
-function splitOutputKey(piece){return [piece.color??outputColor,piece.centered??outputCentered,piece.position?.x||0,piece.position?.y||0].join(':')}
+function splitOutputKey(piece){
+ const color=piece.color??outputColor;
+ const key=[color,piece.centered??outputCentered,piece.position?.x||0,piece.position?.y||0].join(':');
+ const side=piece.position?.longSide;
+ return Number.isFinite(side)&&Math.abs(side-presetOutputSide(color))>1e-7?key+':'+side.toFixed(6):key;
+}
 function splitUploadUrl(piece){return piece.uploads?.[splitOutputKey(piece)]||''}
 function renderSplitPieces(){
  if(!splitPreviewActive){renderSplitQueue();paintSplitGroup();return;}
@@ -2786,12 +2844,12 @@ function resetAll(){
  if(splitUploading)return;
  clearSplitPieces();$('splitBtn').disabled=true;
  replaceTarget=null;
- outputPosition.x=outputPosition.y=0;
+ outputPosition.x=outputPosition.y=0;delete outputPosition.longSide;
  outputNudgeButtons.forEach(button=>button.disabled=true);
  $('uploadCutBtn').textContent='上傳去背圖';
  $('uploadOriginalBtn').hidden=false;
  if($('geminiDialog').open)$('geminiDialog').close();
- document.querySelectorAll('.output-tools button').forEach(el=>el.disabled=false);
+ document.querySelectorAll('.output-tools button').forEach(el=>el.disabled=el.classList.contains('output-scale'));
  loadVersion++;autoBusy=false;resetBaseline=null;baselineIsCut=false;
  editBox.style.pointerEvents="";
  document.querySelectorAll(".tools input").forEach(el=>el.disabled=false);
