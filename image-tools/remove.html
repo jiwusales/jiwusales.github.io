@@ -214,6 +214,16 @@ button:disabled{opacity:.52;cursor:not-allowed}
  border-left:1px dashed #374866ab;
  transform:translateX(-50%);
 }
+
+/* Preview-only 600px output guides, aligned with the red/blue presets. */
+.output-frame-guide{
+ position:absolute;z-index:2;pointer-events:none;box-sizing:border-box;
+ border:1.5px solid;display:none;
+}
+#resultBox:has(>#resultImg:not([hidden]))>.output-frame-guide{display:block}
+.output-frame-guide.red{inset:6.6666667%;border-color:#E24C60}
+.output-frame-guide.blue{inset:3.3333333%;border-color:#1F6CB0}
+
 .preview-frame .imgbox{
  display:grid;
  place-items:center;
@@ -715,6 +725,8 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="preview-frame">
      <div class="imgbox" id="resultBox">
       <img id="resultImg" alt="成品預覽" hidden>
+      <div class="output-frame-guide red" aria-hidden="true"></div>
+      <div class="output-frame-guide blue" aria-hidden="true"></div>
       <div id="splitGroupOutput" aria-label="全部拆圖的成品預覽" hidden></div>
       <div class="placeholder" id="resultPh">尚未產生成品</div>
      </div>
