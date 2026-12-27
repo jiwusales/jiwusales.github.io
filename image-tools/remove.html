@@ -2204,6 +2204,51 @@ function applyBoxSelect(p1,p2){
 }
 
 /* 魔術棒 */
+// Refine only a narrow fringe beside a clicked light background.  Estimate
+// the mixed boundary pixel from its original background/foreground colours;
+// never enlarge the selection into a low-contrast white product or thin wire.
+function removeWandWhiteFringe(src,dst,seen,w,h,bg){
+ const d=src.data,out=dst.data;
+ const reach=Math.max(2,Math.min(5,Math.ceil(Math.max(w,h)/600)));
+ const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ const diff=(i,j)=>Math.max(Math.abs(d[i]-d[j]),Math.abs(d[i+1]-d[j+1]),Math.abs(d[i+2]-d[j+2]));
+ const valid=(x,y)=>x>=0&&x<w&&y>=0&&y<h;
+ for(let pos=0;pos<w*h;pos++){
+  const i=pos*4;
+  // Exact background is transparent even when the feather setting is active.
+  if(seen[pos]===2){if(Math.max(...bg.map((b,c)=>Math.abs(d[i+c]-b)))<=3)out[i+3]=0;continue;}
+  if(seen[pos]!==1||d[i+3]<192||!out[i+3])continue;
+  const x=pos%w,y=(pos/w)|0;
+  let best=null;
+  for(const [dx,dy] of dirs){
+   const bx=x-dx,by=y-dy;
+   if(!valid(bx,by)||seen[by*w+bx]!==2)continue;
+   for(let step=1;step<=reach;step++){
+    const fx=x+dx*step,fy=y+dy*step,gx=fx+dx,gy=fy+dy;
+    if(!valid(fx,fy)||!valid(gx,gy))break;
+    const f=fy*w+fx,g=gy*w+gx,fi=4*f,gi=4*g;
+    // Need two coherent interior samples, never guess across a tiny loop.
+    if(seen[f]===2||seen[g]===2||d[fi+3]<245||d[gi+3]<245||diff(fi,gi)>14)continue;
+    const F=[d[fi],d[fi+1],d[fi+2]],v=F.map((c,k)=>c-bg[k]);
+    const len2=v.reduce((a,c)=>a+c*c,0);
+    if(len2<65*65)continue; // no erosion of pale/near-background objects
+    const a=v.reduce((sum,c,k)=>sum+c*(d[i+k]-bg[k]),0)/len2;
+    if(a<=.035||a>=.97)continue;
+    const residual=Math.max(...v.map((c,k)=>Math.abs((d[i+k]-bg[k])-a*c)));
+    if(residual>Math.max(6,Math.sqrt(len2)*.024))continue;
+    const score=residual+step*.25;
+    if(!best||score<best.score)best={F,a,score};
+   }
+  }
+  if(!best)continue;
+  const a=Math.min(out[i+3],Math.round(d[i+3]*best.a));
+  if(a>=out[i+3])continue;
+  // Only decontaminate this antialiased pixel; opaque foreground is untouched.
+  for(let k=0;k<3;k++)out[i+k]=Math.max(0,Math.min(255,Math.round((d[i+k]-(1-best.a)*bg[k])/best.a)));
+  out[i+3]=a;
+ }
+}
+
 function magicWand(p){
  const w=canvas.width,h=canvas.height;
  const sx=Math.max(0,Math.min(w-1,Math.floor(p.x)));
@@ -2225,6 +2270,7 @@ function magicWand(p){
  const onRim=(x,y)=>((x===x0||x===x1)&&y>=y0&&y<=y1)||
                      ((y===y0||y===y1)&&x>=x0&&x<=x1);
  const eraseBackground=mode==='erase'&&a0>=192;
+ const lightWand=eraseBackground&&Math.min(r0,g0,b0)>=210&&Math.max(r0,g0,b0)-Math.min(r0,g0,b0)<=30;
  // A click on the partially transparent rim should still select the
  // adjoining solid background. Keep the original RGB threshold everywhere.
  let referenceAlpha=a0;
@@ -2249,8 +2295,8 @@ function magicWand(p){
   // The thumbnail encoder may lower alpha on its outermost pixel row or
   // column (e.g. 233 vs 255). Never cross a transparent gap or expand RGB.
   if(Math.abs(a-referenceAlpha)>tolerance&&!(eraseBackground&&a>0&&a<referenceAlpha&&onRim(x,y)))continue;
+  seen[pos]=2;
   if(softened){
-   seen[pos]=2;
    left=Math.min(left,x);right=Math.max(right,x);
    topEdge=Math.min(topEdge,y);bottom=Math.max(bottom,y);
   }else if(mode==='erase')dst.data[i+3]=0;
@@ -2271,6 +2317,7 @@ function magicWand(p){
  // The wand always uses the clicked connected region, not automatic background removal.
  keepHistory(before);
  if(!softened){
+  if(lightWand)removeWandWhiteFringe(src,dst,seen,w,h,[r0,g0,b0]);
   ctx.putImageData(dst,0,0);
   return;
  }
@@ -2305,6 +2352,7 @@ function magicWand(p){
   protect.getContext('2d').putImageData(pixels,0,0);
  }
  applyRepairMask(mask,left,topEdge,protect);
+ if(lightWand){const refined=ctx.getImageData(0,0,w,h);removeWandWhiteFringe(src,refined,seen,w,h,[r0,g0,b0]);ctx.putImageData(refined,0,0);}
 }
 
 /* 歷史 */
