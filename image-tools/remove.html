@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-unified'){u.searchParams.set('v','20261229-unified');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-brightness'){u.searchParams.set('v','20261229-brightness');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -305,6 +305,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .tool-label{color:var(--muted);font-size:13px;white-space:nowrap}
 .slider-control output{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 .slider-control input{width:100%;min-width:0;height:38px;margin:0;accent-color:var(--accent-ink)}
+#brightnessControls{grid-template-columns:auto minmax(0,1fr) 4ch}
+.workspace #autoBrightnessBtn{font-size:13px;color:var(--accent-ink);white-space:nowrap;min-width:0;padding:0 4px;border:0;background:#f7f1eb}
+@media(max-width:960px){.tool-settings{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}#brightnessControls{grid-column:1/-1}.workspace #autoBrightnessBtn{font-size:12px}}
 .output-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(34px,1.25fr) repeat(2,minmax(23px,.75fr));gap:2px}
 .output-tools button{min-width:0;padding-inline:2px;white-space:nowrap}
 .workspace .output-tools .output-scale{font-size:1.15em;line-height:1;padding-inline:0}
@@ -706,6 +709,11 @@ button:disabled{opacity:.52;cursor:not-allowed}
        <input id="featherPx" type="range" min="0" max="20" step="1" value="0">
        <output id="featherValue" for="featherPx" aria-live="off">0</output>
       </div>
+      <div class="slider-control" id="brightnessControls">
+       <button id="autoBrightnessBtn" type="button" title="自動調整整張圖片亮度" aria-label="自動調整圖片亮度" disabled>亮度</button>
+       <input id="brightnessStrength" type="range" min="0" max="100" step="1" value="0" aria-label="自動亮度強度" disabled>
+       <output id="brightnessValue" for="brightnessStrength" aria-live="off">0%</output>
+      </div>
      </div>
     </div>
    </section>
@@ -877,6 +885,7 @@ const outputNudgeButtons=[...document.querySelectorAll('.output-nudge button')];
 const outputScaleButtons=[...document.querySelectorAll('.output-scale')];
 const outputSteps={up:[0,-5],down:[0,5],left:[-5,0],right:[5,0]};
 let loadVersion=0,autoBusy=false,resetBaseline=null,baselineIsCut=false;
+let brightnessState=null,brightnessGesture=false;
 
 
 
@@ -1280,7 +1289,7 @@ async function handleFile(f,target=null,repairDataUrl){
   $('originalPh').style.display='none';
   setupEditor();
   resetBaseline=ctx.getImageData(0,0,canvas.width,canvas.height);baselineIsCut=false;
-  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn',
+  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn','autoBrightnessBtn','brightnessStrength',
    'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'].forEach(id=>$(id).disabled=false);
   applyZoom(true);updateFinal();
   $('status').textContent=target?'已載入「'+target.name+'」':'已載入圖片';
@@ -2488,7 +2497,8 @@ function cloneCanvas(source){
 function saveHistory(){
  keepHistory(cloneCanvas(canvas));
 }
-function keepHistory(snapshot){
+function keepHistory(snapshot,preserveBrightness=false){
+ if(!preserveBrightness)resetBrightnessControl();
  history.push(snapshot);
  const limit=Math.max(1,Math.min(HISTORY_MAX,Math.floor(128*1024*1024/(canvas.width*canvas.height*4))));
  while(history.length>limit)history.shift();
@@ -2496,7 +2506,7 @@ function keepHistory(snapshot){
 }
 
 function undo(){
- cancelMove();
+ resetBrightnessControl();cancelMove();
  if(!history.length)return;
  hideSelection();
  const h=history.pop();
@@ -2515,6 +2525,7 @@ function undo(){
 
 function resetCut(){
  if(!resetBaseline)return;
+ resetBrightnessControl();
  cancelMove();
  ctx.putImageData(resetBaseline,0,0);
  history=[];$('undoBtn').disabled=true;
@@ -2522,6 +2533,67 @@ function resetCut(){
  $('status').textContent=baselineIsCut?'✔ 已重設為自動去背結果':'✔ 已重設為載入時的圖片';
 }
 
+/* Automatic global brightness, non-generative and reversible. */
+function estimateBrightness(data){
+ const hist=new Uint32Array(256),stride=Math.max(1,Math.floor(data.length/4/80000));let count=0;
+ for(let i=0;i<data.length;i+=4*stride){
+  if(data[i+3]<192)continue;
+  const r=data[i],g=data[i+1],b=data[i+2];
+  // White backgrounds shouldn't set exposure for the actual product.
+  if(Math.min(r,g,b)>=245&&Math.max(r,g,b)-Math.min(r,g,b)<=12)continue;
+  hist[Math.round(.2126*r+.7152*g+.0722*b)]++;count++;
+ }
+ if(!count)return 0;
+ const q=(p)=>{let seen=0;for(let n=0;n<256;n++){seen+=hist[n];if(seen>=count*p)return n/255;}return 1;};
+ const median=q(.5),high=q(.9),low=q(.1);
+ if(high<.035||median>=.44&&median<=.68||median>.75&&high>.96)return 0;
+ let amount=Math.max(-.22,Math.min(.55,(.53-median)*1.35));
+ if(high<.22)amount=Math.min(amount,.24); // preserve genuinely black products
+ if(amount<0&&low<.35)amount=0;
+ return amount;
+}
+function mapBrightness(base,amount,level){
+ const pixels=new Uint8ClampedArray(base.data);
+ const strength=amount*level/100;
+ if(!strength)return new ImageData(pixels,base.width,base.height);
+ for(let i=0;i<pixels.length;i+=4){
+  if(!pixels[i+3])continue;
+  const r=pixels[i],g=pixels[i+1],b=pixels[i+2],y=(.2126*r+.7152*g+.0722*b)/255;
+  if(y<=0||y>=1)continue;
+  // Midtone exposure only. Apply one ratio to all channels; limit the ratio
+  // before any channel clips, so bright and saturated products keep their hue.
+  const gain=Math.min(1+strength*(1-y),255/Math.max(r,g,b));
+  pixels[i]=r*gain;pixels[i+1]=g*gain;pixels[i+2]=b*gain;
+ }
+ return new ImageData(pixels,base.width,base.height);
+}
+function resetBrightnessControl(){
+ brightnessState=null;brightnessGesture=false;
+ $('brightnessStrength').value='0';$('brightnessValue').textContent='0%';
+}
+function adjustBrightness(level,commit=false){
+ if(!originalWork||autoBusy||drawing||splitUploading||window.jiwuTools?.busy)return;
+ level=Math.max(0,Math.min(100,Number(level)||0));
+ cancelMove();
+ if(!brightnessState){
+  const base=ctx.getImageData(0,0,canvas.width,canvas.height);
+  brightnessState={base,amount:estimateBrightness(base.data),level:0};
+ }
+ const state=brightnessState;
+ if(!state.amount){$('brightnessStrength').value='0';$('brightnessValue').textContent='0%';$('status').textContent='亮度已適中，保留原圖';return;}
+ if(level!==state.level){
+  if(!brightnessGesture){keepHistory(ctx.getImageData(0,0,canvas.width,canvas.height),true);brightnessGesture=true;}
+  ctx.putImageData(mapBrightness(state.base,state.amount,level),0,0);
+  state.level=level;
+  $('brightnessStrength').value=String(level);$('brightnessValue').textContent=level+'%';
+  $('status').textContent=level?'已調整整張圖片亮度 '+level+'%':'已回到調整前亮度';
+  clearTimeout(finalTimer);finalTimer=setTimeout(()=>updateFinal(true),70);
+ }
+ if(commit){brightnessGesture=false;if(finalTimer)updateFinal(true);}
+}
+$('autoBrightnessBtn').onclick=()=>adjustBrightness(100,true);
+$('brightnessStrength').addEventListener('input',event=>adjustBrightness(event.target.value));
+$('brightnessStrength').addEventListener('change',event=>adjustBrightness(event.target.value,true));
 /* 600×600 */
 function previewUpdating(){
  return autoBusy||drawing||finalTimer!==0;
@@ -2534,12 +2606,12 @@ function scheduleFinalUpdate(delay=60){
  },delay);
 }
 
-function updateFinal(){
+function updateFinal(preserveSplitPlacement=false){
  clearTimeout(finalTimer);finalTimer=0;
  if(!originalWork)return;
  $('splitBtn').disabled=false;
  renderFinalPreview();
- if(splitPreviewActive)refreshSplitPreview();
+ if(splitPreviewActive)refreshSplitPreview(true,preserveSplitPlacement);
 }
 
 function renderFinalPreview(){
@@ -2745,7 +2817,7 @@ function restoreSplitMerges(pieces){
  }
  return [...new Set(pieces.map(piece=>mergedByMember.get(piece)||piece))];
 }
-function refreshSplitPreview(preserveMerges=true){
+function refreshSplitPreview(preserveMerges=true,preservePlacement=false){
  try{
   const collected=collectSplitPieces();
   const pieces=preserveMerges?restoreSplitMerges(collected):collected;
@@ -2755,7 +2827,7 @@ function refreshSplitPreview(preserveMerges=true){
    if(!previous)continue;
    piece.checked=previous.checked;
    // An upload is valid only for the exact image and output settings.
-   if(sameSplitPixels(previous,piece)){piece.uploads=previous.uploads;piece.position=previous.position;piece.color=previous.color;piece.centered=previous.centered;}
+   if(sameSplitPixels(previous,piece)){piece.uploads=previous.uploads;piece.position=previous.position;piece.color=previous.color;piece.centered=previous.centered;}else if(preservePlacement){piece.position=previous.position;piece.color=previous.color;piece.centered=previous.centered;}
    if(previous===selectedSplit)selectedSplit=piece;
   }
   splitPieces=pieces;
@@ -3200,6 +3272,7 @@ async function upload(dataUrl){
 /* 重設 */
 function resetAll(){
  if(splitUploading)return;
+ resetBrightnessControl();
  clearSplitPieces();$('splitBtn').disabled=true;
  replaceTarget=null;
  $('uploadCutBtn').textContent='上傳去背圖';
@@ -3242,7 +3315,7 @@ function resetAll(){
 
  [
   'restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn',
-  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','uploadCutBtn','resetBtn',
+  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','autoBrightnessBtn','brightnessStrength','uploadCutBtn','resetBtn',
   'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'
  ].forEach(id=>$(id).disabled=true);
 
