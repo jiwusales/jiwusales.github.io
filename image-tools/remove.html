@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261220-split-format-1'){u.searchParams.set('v','20261220-split-format-1');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-unified'){u.searchParams.set('v','20261229-unified');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261220-history-refresh-3" defer></script>
 <meta charset="UTF-8">
 <title>圖片去背｜JIWU</title>
-<meta name="jiwu-release" content="20261220-split-group-1">
+<meta name="jiwu-release" content="20261229-unified">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -418,7 +418,6 @@ button:disabled{opacity:.52;cursor:not-allowed}
  .preview .panel{--panel-gap:4px;display:none;padding:6px}
  #panelOriginal,#panelEdit,#panelResult{grid-area:current}
  .preview .panel.mobile-active{display:flex}
- #panelOriginal .preview-actions:has(#uploadOriginalBtn[hidden]){display:none}
  #panelEdit.mobile-active{display:grid}
  .editor-head{flex-direction:column;align-items:stretch;gap:0}
  .editor-heading{flex:auto}
@@ -471,6 +470,12 @@ button:disabled{opacity:.52;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important}
 }
+</style>
+<style>
+#panelOriginal .preview-actions:has(#pasteProductBtn[hidden]):has(#uploadOriginalBtn[hidden]){display:none}
+#pasteProductBtn,#pasteWholeBtn,#stageCutBtn{color:#604b3b;background:#f7f1eb}
+#quickCutBtn,#uploadStagedBtn{color:#fff;background:#604b3b}
+#backupTools:not([hidden]),#cutoutActions:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}
 </style>
 <style>
 .workspace .tools{grid-template-columns:minmax(134px,2fr) minmax(0,5fr) minmax(0,3fr)}
@@ -552,7 +557,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  <strong>JIWU 圖片工具</strong>
  <nav aria-label="圖片工具">
   <a href="./index.html?v=20261220-history-refresh-3" aria-label="圖片管理"><span class="desktop-label">圖片管理</span><span class="mobile-label">管理</span></a>
-  <a href="./remove.html?v=20261220-split-format-1" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
+  <a href="./remove.html?v=20261229-unified" aria-label="圖片去背"><span class="desktop-label">圖片去背</span><span class="mobile-label">去背</span></a>
   <a href="./create.html">圖片製作</a>
  </nav>
  <button type="button" id="logout">登出</button>
@@ -715,6 +720,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     </div>
     <div class="preview-actions">
      <button id="uploadOriginalBtn" type="button" disabled>上傳原圖</button>
+     <button id="pasteProductBtn" type="button" hidden title="從 Gemini 複製圖片後，可直接按 ⌘V 或 Ctrl+V">貼上去背圖</button>
     </div>
    </section>
 
@@ -747,6 +753,13 @@ button:disabled{opacity:.52;cursor:not-allowed}
       <button type="button" data-nudge="left" aria-label="成品左移" title="左移 5 像素" disabled>←</button>
       <button type="button" data-nudge="right" aria-label="成品右移" title="右移 5 像素" disabled>→</button>
      </div>
+     <button id="pasteWholeBtn" type="button" hidden title="改用整張貼圖的顏色與構圖，可復原">使用整張貼圖</button>
+     <button type="button" id="quickCutBtn" class="primary" title="從原圖在本機去背，立即上傳並回填這一張" hidden disabled>一鍵去背回填</button>
+     <div id="backupTools" hidden><button id="saveBatchBtn" type="button" hidden>下載備份</button><button id="discardStagedBtn" type="button" hidden disabled>清除暫存</button></div>
+     <div id="cutoutActions" hidden>
+      <button id="stageCutBtn" type="button" disabled aria-keyshortcuts="Meta+S Control+S">暫存</button>
+      <button id="uploadStagedBtn" class="primary" type="button" disabled aria-keyshortcuts="Meta+Shift+S">上傳</button>
+     </div>
      <button id="uploadCutBtn" class="primary" type="button" disabled>上傳去背圖</button>
     </div>
    </section>
@@ -778,109 +791,9 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge}from'./image-edit-bridge.js?v=20261227-catalog-reuse';
-/* Same-origin, top-level tab handoff. Cross-origin or unsupported browsers keep the opener bridge. */
-function jiwuCutoutTabBus(role){
- if(window.top!==window||typeof BroadcastChannel!=='function')return null;
- let bus;try{bus=new BroadcastChannel('jiwu-image-editor-tab-v1');}catch{return null;}
- const makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
- const valid=value=>typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);
- const inherited=role==='tool'?new URLSearchParams(location.search).get('tabPeer'):'';
- const self=valid(inherited)?inherited:makeId();
- const peers=new Map(), ports=new Map(),pending=new Map();
- const send=(to,op,x)=>bus.postMessage({from:self,to,role,op,...x});
- const listeners=new Set();let redirecting=false;
- function proxy(id){
-  if(peers.has(id))return peers.get(id);
-  let checked=Date.now(),dead=false,probe=0;
-  const peer={
-   id,get closed(){const now=Date.now();if(!dead&&now-probe>2500){probe=now;send(id,'ping',{});}return dead||now-checked>180000;},
-   touch(){checked=Date.now();},bye(){dead=true;},
-   focus(){send(id,'focus',{});},
-   postMessage(data,origin,transfer=[]){
-    if(origin!==location.origin&&origin!=='*')return;
-    const port=transfer[0];
-    let key='';
-    if(port){key=makeId();const ttl=setTimeout(()=>{ports.delete(key);port.close();},22*60000);ports.set(key,{port,id,ttl});port.start();}
-    send(id,'message',{data,key});
-   }
-  };peers.set(id,peer);return peer;
- }
- bus.onmessage=({data:m})=>{
-  if(!m||!valid(m.from)||m.from===self||m.role===(role)||!['admin','tool'].includes(m.role)||(m.to!==self&&!(m.to==='*'&&m.op==='find')))return;
-  if(m.op==='find'&&role==='tool'){send(m.from,'offer',{probe:m.probe,kind:m.kind,catalog:true,at:document.hidden?0:Date.now()});return;}
-  if(m.op==='offer'&&role==='admin'){const task=pending.get(m.probe);if(task&&(task.kind!=='history'||m.kind==='history'))task.offers.push(m);return;}
-  const existing=peers.get(m.from);
-  if(m.op==='ping'&&existing){send(m.from,'pong',{});return;}
-  if(m.op==='pong'&&existing){existing.touch();return;}
-  if(m.op==='bye'&&existing){existing.bye();return;}
-  if(m.op==='focus'&&role==='tool'&&existing){try{window.focus();}catch{};return;}
-  if(m.op==='claim'&&role==='tool'&&typeof m.request==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(m.request)){for(const fn of listeners)fn(proxy(m.from),m.request,m.kind==='catalog'?'catalog':m.kind==='history'?'history':'product');return;}
-  if(m.op==='reply'){
-   const entry=ports.get(m.key);if(!entry||entry.id!==m.from)return;
-   entry.port.postMessage(m.data);
-   if(m.data?.started!==true&&m.data?.setup!==true){ports.delete(m.key);clearTimeout(entry.ttl);entry.port.close();}
-   return;
-  }
-  if(m.op!=='message'||!existing||existing.closed||!m.data||typeof m.data.type!=='string'||!m.data.type.startsWith('jiwu-'))return;
-  existing.touch();
-  const reply=valid(m.key)?{postMessage:d=>send(m.from,'reply',{key:m.key,data:d}),close(){}}:null;
-  const ev=new MessageEvent('message',{origin:location.origin,data:m.data});
-  Object.defineProperties(ev,{source:{value:existing},ports:{value:reply?[reply]:[]}});
-  window.dispatchEvent(ev);
- };
- window.addEventListener('pagehide',event=>{
-  if(event.persisted)return;
-  if(!redirecting)for(const id of peers.keys())send(id,'bye',{});
-  for(const entry of ports.values()){clearTimeout(entry.ttl);entry.port.close();}
-  bus.close();
- });
- return {id:self,restore:proxy, redirect(){redirecting=true;},onClaim:handler=>listeners.add(handler), find:(kind='product')=>new Promise(resolve=>{
-  const probe=makeId(),offers=[];pending.set(probe,{offers,kind});send('*','find',{probe,kind});
-  setTimeout(()=>{pending.delete(probe);const m=offers.sort((a,b)=>Number(b.at)-Number(a.at))[0];resolve(m?proxy(m.from):null);},230);
- }),claim:(editor,request,kind='product')=>send(editor.id,'claim',{request,kind})};
-}
-
-/* Existing history permissions and expected SHA checks still run in the destination. */
-let jiwuHistoryClaimPending=false;
-function jiwuAcceptHistoryClaim(bus,peer,requestId,guard,show){
- const send=(type,extra={})=>peer.postMessage({type,requestId,...extra},location.origin);
- const reject=message=>{send('jiwu-image-history-edit-rejected',{message});show(message);};
- if(jiwuHistoryClaimPending)return reject('另一張圖正在載入，請稍候。');
- const allowed=()=>{try{return guard()||'';}catch{return '目前無法切換圖片，原圖已保留。';}};
- const initial=allowed();if(initial)return reject(initial);
- jiwuHistoryClaimPending=true;
- const controller=new AbortController();
- function stop(){clearTimeout(timeout);controller.abort();jiwuHistoryClaimPending=false;}
- const timeout=setTimeout(stop,6500);
- window.addEventListener('message',event=>{
-  const {data}=event;
-  if(event.source!==peer||event.origin!==location.origin||data?.requestId!==requestId||data.type!=='jiwu-image-history-edit-source')return;
-  stop();
-  const changed=allowed();if(changed)return reject(changed);
-  const t=data.ticket,r=data.returnState;
-  const validSha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/i.test(x);
-  const path=t?.path;
-  if(typeof path!=='string'||path.length>1024||!/^(images|images_1350)\/.+\.(png|jpe?g|webp|gif)$/i.test(path)||
-    !path.split('/').every(part=>part&&part!=='.'&&part!=='..'&&!/[\\\x00-\x1f\x7f]/.test(part))||
-    !validSha(t.sha)||(t.revision&&!validSha(t.revision)))return reject('圖片路徑或版本無法確認，原圖已保留。');
-  try{
-   sessionStorage.setItem('jiwu_image_edit',JSON.stringify({path,sha:t.sha,revision:t.revision||'',overwrite:t.overwrite===true,name:String(t.name||'').slice(0,255)}));
-   sessionStorage.setItem('jiwu_image_history_return',JSON.stringify({
-    date:typeof r?.date==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(r.date)?r.date:'',
-    input:typeof r?.input==='string'&&/^(?:\d{4}|\d{6}|)$/.test(r.input)?r.input:undefined,
-    folder:['images','images_1350'].includes(r?.folder)?r.folder:'all',
-    page:Number.isSafeInteger(r?.page)&&r.page>0?r.page:1,
-    scrollY:Number.isFinite(r?.scrollY)&&r.scrollY>=0?r.scrollY:0
-   }));
-  }catch{return reject('無法暫存圖片資料，原圖已保留。');}
-  send('jiwu-image-history-edit-accepted');
-  bus.redirect();
-  location.replace('/image-tools/remove.html?edit=history&v=20261222-existing-tab-1');
- },{signal:controller.signal});
- send('jiwu-image-history-edit-ready');
-}
-
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261229-unified';
+const launchQuery=new URLSearchParams(location.search);
+const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
 const $=id=>document.getElementById(id);
 const canvas=$('editCanvas'),ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
@@ -938,6 +851,7 @@ function renderSplitQueue(){
 function showSplit(){splitResults.hidden=false;}
 function closeSplit(){if(splitUploading)return;showSplit(false);splitPreviewActive=false;selectedSplit=null;if(originalWork)refreshOutputButtons();}
 let replaceTarget=null;
+let alignedRepair=false,repairFrame=null;
 let originalDataUrl='',finalDataUrl='',originalSource=null,removedSource=null,originalWork=null;
 let panning=false,panStart=null;
 let mode='erase',repairMode='erase',shapeMode='circle',drawing=false,pointerInside=false;
@@ -979,12 +893,82 @@ placeImportStatus();
 $('drop').onclick=$('canvasPickBtn').onclick=()=>$('file').click();
 $('file').onchange=()=>{const f=$('file').files[0];if(f)handleFile(f)};
 
+// A product editor owns a specific row in the opener. Pasting a result must
+// change only the working pixels, never reset the bridge or start a new file.
+let pastedPhoto=null;
+function productPasteTarget(){
+ return imageEditBridge.active&&!!cutoutBatchKey&&!!cutoutSourceUrl&&
+  stagedSourceVersion===loadVersion&&!!originalWork&&!replaceTarget&&!!window.jiwuTools?.authenticated;
+}
+function allowProductPaste(){
+ const entry=currentStagedCutout();
+ return productPasteTarget()&&!stagingCutout&&!entry?.uploading&&!entry?.url&&
+  (cutoutHandoffVersion!==loadVersion||!!entry);
+}
+function pasteProduct(getFile){
+ if(!productPasteTarget())return false;
+ if(!allowProductPaste()||autoBusy||drawing||splitUploading||splitPreviewActive){
+  if(!autoBusy)$('status').textContent='這張圖片正在處理或已回填，請從商品卡開啟要貼上的圖片。';
+  return true;
+ }
+ void autoCut('paste',getFile);
+ return true;
+}
+async function readProductClipboard(){
+ if(navigator.clipboard?.read){
+  const items=await navigator.clipboard.read();
+  for(const item of items){
+   const type=item.types.includes('image/png')?'image/png':item.types.find(t=>t.startsWith('image/'));
+   if(type)return item.getType(type);
+  }
+ }
+ throw Error('請複製圖片本身，回到此頁按 ⌘V 或 Ctrl+V。');
+}
+async function productPasteResult(blob,current){
+ if(!current()||!allowProductPaste())return;
+ pastedPhoto=null;
+ if(!blob||!/^image\/(png|jpeg|webp|avif|gif)$/i.test(blob.type))throw Error('沒有收到圖片，請複製圖片本身。');
+ if(blob.size>32*1024*1024)throw Error('圖片超過 32 MB，請換一張較小的圖片。');
+ const url=URL.createObjectURL(blob);
+ let img;
+ try{img=await loadImage(url);}finally{URL.revokeObjectURL(url);}
+ if(!current()||!allowProductPaste())return;
+ const w=img.naturalWidth,h=img.naturalHeight;
+ if(!w||!h||Math.max(w,h)>8192||Math.min(w,h)<32)throw Error('無法確認貼圖尺寸，請複製完整圖片。');
+ const work=document.createElement('canvas');
+ work.width=canvas.width;work.height=canvas.height;
+ const W=originalSource.naturalWidth,H=originalSource.naturalHeight;
+ const square=Math.abs(w/h-1)<.01,native=Math.abs(w/h/(W/H)-1)<.015;
+ const ratio=Math.min(work.width/w,work.height/h);
+ const dw=square?work.width:native?W:Math.round(w*ratio);
+ const dh=square?work.height:native?H:Math.round(h*ratio);
+ const left=Math.floor((work.width-dw)/2),top=Math.floor((work.height-dh)/2);
+ const g=work.getContext('2d',{willReadFrequently:true});
+ g.imageSmoothingQuality='high';g.drawImage(img,left,top,dw,dh);
+ const pixels=g.getImageData(0,0,work.width,work.height);
+ if(checkPasteTransparency(pixels,left,top,dw,dh))return pixels;
+ // Keep the current edit until the operator accepts an opaque image.
+ pastedPhoto={version:loadVersion,work};
+ throw Error('貼圖沒有透明背景。可按「使用整張貼圖」再用 Auto 去背。');
+}
+$('pasteProductBtn').onclick=()=>pasteProduct(readProductClipboard);
+$('pasteWholeBtn').onclick=()=>{
+ if(!pastedPhoto||pastedPhoto.version!==loadVersion||!allowProductPaste()||autoBusy||drawing||splitUploading)return;
+ cancelMove();saveHistory();
+ const c=pastedPhoto.work;
+ ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(c,0,0);pastedPhoto=null;
+ updateFinal();
+ $('status').textContent='已貼上整張圖片，確認背景後可暫存。';
+};
+
 const pasteTarget=$('pasteTarget');
 function pasteFallback(message){
  $('status').textContent=message;
  pasteTarget.focus();
 }
 $('pasteImageBtn').onclick=async()=>{
+ if(pasteProduct(readProductClipboard))return;
+ const pasteVersion=loadVersion;
  if(!navigator.clipboard?.read){
   pasteFallback('請長按旁邊的貼上區，再選「貼上」');return;
  }
@@ -992,7 +976,7 @@ $('pasteImageBtn').onclick=async()=>{
   const items=await navigator.clipboard.read();
   for(const item of items){
    const type=item.types.find(t=>t.startsWith('image/'));
-   if(type){await handleFile(await item.getType(type));return}
+   if(type){const blob=await item.getType(type);if(loadVersion===pasteVersion)await handleFile(blob);return}
   }
   pasteFallback('剪貼簿沒有圖片，請先複製圖片本身，再貼上');
  }catch{
@@ -1001,11 +985,12 @@ $('pasteImageBtn').onclick=async()=>{
 };
 document.addEventListener('paste',e=>{
  const data=e.clipboardData;
- const item=Array.from(data?.items||[]).find(x=>x.type.startsWith('image/'));
+ const items=Array.from(data?.items||[]);
+ const item=items.find(x=>x.type==='image/png')||items.find(x=>x.type.startsWith('image/'));
  const file=item?.getAsFile()||Array.from(data?.files||[]).find(x=>x.type.startsWith('image/'));
  if(file){
-  e.preventDefault();pasteTarget.textContent='';pasteTarget.blur();handleFile(file);
- }else if(e.target===pasteTarget){
+  e.preventDefault();pasteTarget.textContent='';pasteTarget.blur();if(!pasteProduct(()=>file))handleFile(file);
+ }else if(e.target===pasteTarget||productPasteTarget()){
   e.preventDefault();$('status').textContent='沒有收到圖片，請先複製圖片本身，再貼上';
  }
 });
@@ -1028,7 +1013,7 @@ for(const target of [$('drop'),editBox]){
   e.preventDefault();
   target.classList.remove('drag');
   const image=[...e.dataTransfer.files].find(file=>file.type.startsWith('image/'));
-  if(image)handleFile(image);
+  if(image){if(!pasteProduct(()=>image))handleFile(image);}
   else $('status').textContent='❌ 請拖入圖片檔';
  });
 }
@@ -1047,6 +1032,7 @@ $('shapeMoveBtn').onclick=()=>setMode('move');
 $('undoBtn').onclick=undo;
 $('resetCutBtn').onclick=resetCut;
 $('autoCutBtn').onclick=()=>autoCut();
+$('quickCutBtn').onclick=()=>{if(canQuickCut())void autoCut('quick');};
 $('geminiCutBtn').onclick=()=>autoCut('web');
 $('closeGemini').onclick=()=>$('geminiDialog').close();
 $('splitBtn').onclick=splitCurrent;
@@ -1072,8 +1058,8 @@ function paintSplitGroup(){
  }));
 }
 
-$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading){if(selectedSplit)uploadSplitPieces([selectedSplit]);else if(!showingGroup())upload(finalDataUrl)}};
 $('uploadOriginalBtn').onclick=()=>upload(originalDataUrl);
+$('uploadCutBtn').onclick=()=>{if(finalDataUrl&&!previewUpdating()&&!splitUploading){if(selectedSplit)uploadSplitPieces([selectedSplit]);else if(!showingGroup())upload(finalDataUrl)}};
 $('resetBtn').onclick=resetAll;
 $('copyBtn').onclick=()=>copyUrl($('url').value);
 $('url').onclick=e=>e.currentTarget.select();
@@ -1260,7 +1246,7 @@ window.addEventListener('tools-ready',loadHistoryImage);
 if(window.jiwuTools?.authenticated)loadHistoryImage();
 
 /* 載入 */
-async function handleFile(f,target=null){
+async function handleFile(f,target=null,repairDataUrl){
  if(splitUploading)return;
  if(!window.jiwuTools?.authenticated||(!imageEditBridge.active&&window.jiwuTools.busy))return;
  if(!f||!f.type.startsWith('image/'))return $('status').textContent='❌ 請選擇圖片檔';
@@ -1269,7 +1255,6 @@ async function handleFile(f,target=null){
  if(stagedSplitCount()){showSplit(true);renderSplitQueue();}
  replaceTarget=target;
  $('uploadCutBtn').textContent=target?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖';
- $('uploadOriginalBtn').hidden=!!target||imageEditBridge.catalog;
  const version=loadVersion;
  $('resetBtn').disabled=false;
  $('status').textContent='正在載入圖片…';
@@ -1278,12 +1263,21 @@ async function handleFile(f,target=null){
  try{
   const dataUrl=await fileToDataUrl(f);
   const source=await loadImage(dataUrl);
+  let layer=null;
+  if(repairDataUrl&&source.naturalWidth===600&&source.naturalHeight===600){
+   try{
+    const image=await loadImage(repairDataUrl);
+    if(image.naturalWidth===600&&image.naturalHeight===600)layer=image;
+   }catch{} // Keep the uploaded cutout editable if the original cannot be decoded.
+  }
   if(version!==loadVersion)return;
-  originalDataUrl=dataUrl;originalSource=source;removedSource=source;
-  $('originalImg').src=dataUrl;
+  // setupEditor draws removedSource on the edit canvas. The restore brush,
+  // rectangle and magic wand all sample originalWork, in the same coordinates.
+  alignedRepair=!!layer;
+  originalDataUrl=layer?repairDataUrl:dataUrl;originalSource=layer||source;removedSource=source;
+  $('originalImg').src=originalDataUrl;
   $('originalImg').hidden=false;
   $('originalPh').style.display='none';
-  $('uploadOriginalBtn').disabled=false;
   setupEditor();
   resetBaseline=ctx.getImageData(0,0,canvas.width,canvas.height);baselineIsCut=false;
   ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn',
@@ -1690,16 +1684,20 @@ function webCutout(current){
    const chosen=file.files[0];file.value='';
    if(chosen)void read(()=>chosen);
   });
-  listen($('geminiPaste'),'click',()=>read(async()=>{
+  listen($('geminiPaste'),'click',()=>{
+   if(allowProductPaste()){accepted={productBlob:readProductClipboard()};accepted.productBlob.catch(()=>{});dialog.close();return;}
+   return read(async()=>{
    for(const item of await navigator.clipboard.read()){
     if(item.types.includes('image/png'))return item.getType('image/png');
    }
-  }));
+   });
+  });
   // Capture paste and drop before the editor's original-photo handlers.
   listen(document,'paste',event=>{
    if(!active())return;
    event.preventDefault();event.stopImmediatePropagation();
    const pasted=incoming(event.clipboardData);
+   if(pasted&&allowProductPaste()){accepted={productBlob:pasted};dialog.close();return;}
    void read(()=>pasted);
   },true);
   listen(dialog,'dragover',event=>{event.preventDefault();dialog.classList.add('drag');});
@@ -1743,41 +1741,159 @@ async function localMask(before,subject,current){
  return work.getImageData(0,0,input.width,input.height);
 }
 
-async function autoCut(kind='auto'){
+// Automatic uploads need measurable foreground AND background. A few flecks
+// or an isolated logo should not be committed in place of the whole product.
+function quickCutSafe(result,before){
+ const mask=result.data,source=before.data;
+ let visible=0,clear=0,solid=0;
+ for(let i=3;i<mask.length;i+=4){
+  if(source[i]<192)continue;
+  solid++;
+  if(mask[i]>=192)visible++;
+  if(mask[i]<72)clear++;
+ }
+ return solid>0&&visible>=solid*.025&&clear>=solid*.02;
+}
+
+// Flat paper goods are often photographed/exported on a white studio sheet.
+// Detect isolated, nearly axis-aligned panels before using a soft ML mask.
+// Transparent inputs can use the same detector to remove hard white fringe
+// without inventing artwork or changing the user's crop.
+function launchRectangularProductMask(before,photo){
+ const {width:w,height:h,data:s}=before,n=w*h,W=photo.naturalWidth,H=photo.naturalHeight;
+ if(Math.min(W,H)<64||W*H>n)return null;
+ const l=Math.floor((w-W)/2),t=Math.floor((h-H)/2),r=l+W-1,b=t+H-1;
+ let rim=0,white=0,transparent=0;
+ for(let x=l;x<=r;x+=2)for(const p of [t*w+x,b*w+x]){const i=4*p;rim++;if(s[i+3]<=10)transparent++;else if(s[i+3]>=250&&Math.min(s[i],s[i+1],s[i+2])>=248)white++;}
+ for(let y=t;y<=b;y+=2)for(const p of [y*w+l,y*w+r]){const i=4*p;rim++;if(s[i+3]<=10)transparent++;else if(s[i+3]>=250&&Math.min(s[i],s[i+1],s[i+2])>=248)white++;}
+ const clear=transparent>=rim*.94;
+ if(!clear&&white<rim*.98)return null;
+ const ink=new Uint8Array(n),labels=new Int32Array(n),queue=new Uint32Array(n);
+ for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const p=y*w+x,i=p*4;if(clear?s[i+3]>=160:(s[i+3]>=245&&Math.min(s[i],s[i+1],s[i+2])<=242))ink[p]=1;}
+ let id=0;const components=[];
+ for(let p=0;p<n;p++){
+  if(!ink[p]||labels[p])continue;
+  let head=0,tail=1,x0=w,y0=h,x1=0,y1=0,lab=++id;
+  queue[0]=p;labels[p]=lab;
+  const add=k=>{if(ink[k]&&!labels[k]){labels[k]=lab;queue[tail++]=k;}};
+  while(head<tail){let k=queue[head++],x=k%w,y=(k/w)|0;x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);if(x)add(k-1);if(x<w-1)add(k+1);if(y)add(k-w);if(y<h-1)add(k+w);}
+  if(tail<W*H*.018||x1-x0<W*.085||y1-y0<H*.085)continue;
+  const rows=new Uint32Array(h),cols=new Uint32Array(w),starts=new Int32Array(h).fill(w),ends=new Int32Array(h).fill(-1);
+  for(let k=0;k<tail;k++){const v=queue[k],x=v%w,y=(v/w)|0;rows[y]++;cols[x]++;starts[y]=Math.min(starts[y],x);ends[y]=Math.max(ends[y],x);}
+  const maxR=Math.max(...rows),maxC=Math.max(...cols);
+  while(y0<y1&&rows[y0]<maxR*.22)y0++;while(y1>y0&&rows[y1]<maxR*.22)y1--;
+  while(x0<x1&&cols[x0]<maxC*.22)x0++;while(x1>x0&&cols[x1]<maxC*.22)x1--;
+  const ww=x1-x0+1,hh=y1-y0+1;
+  if(ww<W*.085||hh<H*.085||ww/hh<.30||ww/hh>3.4||tail<ww*hh*.50||tail>ww*hh*1.07)continue;
+  const band=Math.max(2,Math.round(Math.min(ww,hh)*.018));
+  let left=0,right=0,span=0,top=0,bottom=0;
+  for(let y=y0+band;y<=y1-band;y++){if(starts[y]<=x0+band&&starts[y]>=x0-band*2)left++;if(ends[y]>=x1-band&&ends[y]<=x1+band*2)right++;if(starts[y]<=x0+band&&ends[y]>=x1-band)span++;}
+  for(let x=x0+band;x<=x1-band;x++){
+   let a=false,c=false;for(let dy=0;dy<=band;dy++){a||=labels[(y0+dy)*w+x]===lab;c||=labels[(y1-dy)*w+x]===lab;}if(a)top++;if(c)bottom++;
+  }
+  if(left/(hh-2*band)<.82||right/(hh-2*band)<.72||span/(hh-2*band)<.72||top/(ww-2*band)<.80||bottom/(ww-2*band)<.80)continue;
+  components.push({x0,x1,y0,y1,starts,ends,lab,tail,band});
+ }
+ if(!components.length)return null;
+ const area=components.reduce((a,c)=>a+(c.x1-c.x0+1)*(c.y1-c.y0+1),0);
+ if(area<W*H*.14||area>W*H*.93)return null;
+ const body=new Uint8Array(n);
+ // Robust row extents: keep rounded corners and real semicircular document
+ // notches; trim single-pixel JPEG squares from straight edges.
+ const smooth=(arr,y,a,c)=>{const vals=[];for(let k=Math.max(a,y-2);k<=Math.min(c,y+2);k++)vals.push(arr[k]);vals.sort((x,z)=>x-z);return vals[(vals.length/2)|0];};
+ for(const c of components){
+  if(c.x0<=l||c.x1>=r||c.y0<=t||c.y1>=b)return null;
+  for(let y=c.y0;y<=c.y1;y++){
+   let x0=Math.max(c.x0,smooth(c.starts,y,c.y0,c.y1)),x1=Math.min(c.x1,smooth(c.ends,y,c.y0,c.y1));
+   if(x0-c.x0<=c.band)x0=c.x0;if(c.x1-x1<=c.band)x1=c.x1;
+   // Preserve rounded corners instead of extending to an artificial square.
+   if(y-c.y0<c.band*2||c.y1-y<c.band*2){x0=Math.max(c.x0,c.starts[y]);x1=Math.min(c.x1,c.ends[y]);}
+   if(x0>x1)continue;
+   for(let x=x0;x<=x1;x++)body[y*w+x]=1;
+  }
+ }
+ let total=0,outside=0,outsideDark=0,footer=0;
+ const last=Math.max(...components.map(c=>c.y1)),first=Math.min(...components.map(c=>c.y0));
+ for(let p=0;p<n;p++){if(!ink[p])continue;total++;if(body[p])continue;const y=(p/w)|0;if(y>last+H*.035||y<first-H*.035)footer++;else {outside++;if(Math.min(s[4*p],s[4*p+1],s[4*p+2])<115&&s[4*p+3]>=180)outsideDark++;}}
+ // Other substantial product components mean the photo is not solely panels.
+ if(!total||outside>total*.035||outsideDark>Math.max(12,total*.00015)||footer>total*.045)return null;
+ const result=new ImageData(new Uint8ClampedArray(s),w,h),d=result.data;
+ for(let p=0;p<n;p++){
+  const i=p*4;if(body[p]){if(!clear)d[i+3]=255;continue;}
+  const y=(p/w)|0;
+  // Outside-source text is retained (including rights information), not
+  // confused with the white/grey background adjacent to the actual product.
+  if(y>last+H*.035||y<first-H*.035){
+   if(clear)continue;
+   const mn=Math.min(s[i],s[i+1],s[i+2]);
+   if(mn<235){const a=Math.min(1,(255-mn)/145);d[i+3]=Math.round(255*a);for(let c=0;c<3;c++)d[i+c]=Math.max(0,Math.min(255,Math.round(255+(s[i+c]-255)/a)));continue;}
+  }
+  d[i+3]=0;
+ }
+ return result;
+}
+
+async function autoCut(kind='auto',getFile=null){
  if(!originalWork||autoBusy||splitUploading||drawing||!window.jiwuTools?.authenticated)return;
  if(finalTimer)updateFinal();
  cancelMove();
  const version=loadVersion;
  const current=()=>version===loadVersion&&window.jiwuTools?.authenticated;
  autoBusy=true;
- const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,.output-nudge button,#uploadCutBtn,#uploadOriginalBtn,#stageCutBtn')];
+ const controls=[...document.querySelectorAll('.tools button,.tools input,.view-tools button,.output-tools button,.output-nudge button,#uploadCutBtn,#uploadOriginalBtn,#uploadStagedBtn,#stageCutBtn,#quickCutBtn')];
  const states=controls.map(el=>el.disabled);
  controls.forEach(el=>el.disabled=true);
  editBox.style.pointerEvents='none';
  const report=text=>{if(current())$('status').textContent=text;};
  report('正在辨識商品輪廓…');
  try{
-  const before=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const previous=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const before=kind==='quick'?originalWork.getContext('2d').getImageData(0,0,canvas.width,canvas.height):previous;
   let result;
   if(kind==='web'){
    report('等待匯回 Gemini 透明 PNG…');
    result=await webCutout(current);
    if(!current())return;
    if(!result){report('已取消，保留目前圖片');return;}
-  }else{
-   const subject=paleSubjectSamples(before,originalSource);
-   const pale=subject||lightProduct(before,originalSource);
-   report('本機去背中…');
-   result=await localMask(before,subject,current);
-   if(!current())return;
-   if(!applyCutMask(result,before,pale)){
-    report('無法確認完整輪廓，已保留去背前的圖片。可按 Gemini 重試。');return;
+   if(result.productBlob){const blob=result.productBlob;getFile=()=>blob;kind='paste';}
+  }
+  if(kind==='paste'){
+   report('正在讀取貼圖…');
+   try{
+    const file=await getFile();
+    result=await productPasteResult(file,current);
+   }catch(error){
+    report(error?.name==='Error'?error.message:'請複製圖片後按 ⌘V 或 Ctrl+V 貼上。');return;
+   }
+   if(!result||!current())return;
+  }else if(kind!=='web'){
+   result=launchRectangularProductMask(before,originalSource);
+   if(!result){
+    const subject=paleSubjectSamples(before,originalSource);
+    const pale=subject||lightProduct(before,originalSource);
+    report('本機去背中…');
+    result=await localMask(before,subject,current);
+    if(!current())return;
+    if(!applyCutMask(result,before,pale)||(kind==='quick'&&!quickCutSafe(result,before))){
+     report('無法確認完整輪廓，已保留去背前的圖片。可按 Gemini 重試。');return;
+    }
    }
   }
-  keepHistory(before);
+  keepHistory(previous);
   ctx.putImageData(result,0,0);
-  resetBaseline=result;baselineIsCut=true;
+  if(kind!=='paste')pastedPhoto=null;
+  if(kind!=='paste'){resetBaseline=result;baselineIsCut=true;}
   updateFinal();
+  if(kind==='quick'){
+   if(!current()||!imageEditBridge.active||stagedSourceVersion!==version||cutoutHandoffVersion===version||
+     !cutoutSourceUrl||!cutoutBatchKey||replaceTarget||!finalDataUrl||splitUploading)return;
+   try{await upload(finalDataUrl);}
+   catch{report('上傳未完成，請確認商品卡連線後重試。');}
+   return;
+  }
+  if(kind==='paste'){
+   report('已貼上整張去背圖，確認預覽後按「暫存」或「上傳」。');return;
+  }
   report(kind==='web'?'已套用整張 Gemini 去背圖':'自動去背完成（本機）');
  }catch(e){
   report('去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
@@ -2079,30 +2195,36 @@ function resizeOriginalWork(w,h){
 editBox.addEventListener('scroll',()=>{if(shapeMode==='move'||shapeMode==='brushMove')renderMoveSelection()});
 function cutoutShortcut(event){
  if($('geminiDialog').open)return '';
- if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.shiftKey)return '';
- const editing=node=>node?.isContentEditable||!!node?.closest?.('input,textarea,select,[role="textbox"]');
+ if(event.defaultPrevented||event.isComposing||event.altKey)return '';
+ const stage=(event.metaKey||event.ctrlKey)&&!(event.metaKey&&event.ctrlKey)&&(event.code==='KeyS'||String(event.key).toLowerCase()==='s');
+ if(event.shiftKey&&(!stage||!event.metaKey||document.querySelector('dialog[open]')))return '';
+ const editing=node=>node?.isContentEditable||(!(stage&&node?.matches?.('input[type="range"]'))&&!!node?.closest?.('input,textarea,select,[role="textbox"]'));
  if(editing(event.target)||editing(document.activeElement))return '';
+ if(stage)return event.shiftKey?'uploadShortcut':'stageCutBtn';
+ if(event.repeat)return '';
  const key=String(event.key||'').toLowerCase();
  if(event.metaKey||event.ctrlKey)return event.metaKey&&!event.ctrlKey&&key==='z'?'undoBtn':'';
  return {b:'shapeCircleBtn',v:'shapeBoxBtn',w:'shapeWandBtn',escape:'clearSelectionBtn'}[key]||'';
 }
 document.addEventListener('keydown',event=>{
- const catalogUpload=imageEditBridge.catalog&&event.metaKey&&event.shiftKey&&!event.ctrlKey&&!event.altKey&&
-  (event.code==='KeyS'||String(event.key||'').toLowerCase()==='s');
- if(catalogUpload&&!event.defaultPrevented&&!event.isComposing&&!document.querySelector('dialog[open]')){
-  const editing=node=>node?.isContentEditable||!!node?.closest?.('input:not([type="range"]),textarea,select,[role="textbox"]');
-  if(editing(event.target)||editing(document.activeElement))return;
-  event.preventDefault();
-  if(event.repeat||drawing||autoBusy||splitUploading||!window.jiwuTools?.authenticated||window.jiwuTools.busy)return;
-  if(finalTimer)updateFinal();
-  const button=$('uploadCutBtn');
-  if(!button.disabled&&finalDataUrl)button.click();
-  return;
+ if(imageEditBridge.catalog&&event.metaKey&&event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.repeat&&event.key.toLowerCase()==='s'){
+  const button=$('uploadCutBtn');if(!button.disabled&&!button.hidden){event.preventDefault();button.click();}return;
  }
  const id=cutoutShortcut(event);
  if(!id)return;
+ if(id==='uploadShortcut'){
+  if(!stagedCutouts.length&&!productPasteTarget())return;
+  event.preventDefault();
+  if(!event.repeat)uploadCutoutBatch();
+  return;
+ }
  const button=$(id);
- if(!button||button.disabled||!button.getClientRects().length)return;
+ if(!button||button.hidden||!button.getClientRects().length)return;
+ if(id==='stageCutBtn'){
+  event.preventDefault();
+  if(!event.repeat&&finalTimer&&!autoBusy&&!drawing&&!splitUploading)updateFinal();
+ }
+ if(button.disabled||event.repeat)return;
  event.preventDefault();
  button.click();
  if(id==='clearSelectionBtn')$('status').textContent='已取消選取';
@@ -2421,22 +2543,24 @@ function updateFinal(){
 }
 
 function renderFinalPreview(){
+ repairFrame=null;
+ const whole=make600Image(canvas,alignedRepair,outputPosition);
  if(selectedSplit&&splitPreviewActive){
-  finalDataUrl=make600Image(selectedSplit.source,selectedSplit.position??={x:0,y:0},selectedSplit.color??outputColor,selectedSplit.centered??outputCentered);
- }else finalDataUrl=make600Image(canvas,outputPosition);
+  finalDataUrl=make600Image(selectedSplit.source,false,selectedSplit.position??={x:0,y:0},selectedSplit.color??outputColor,selectedSplit.centered??outputCentered);
+ }else finalDataUrl=whole;
  paintOutputButtons();
  $('resultTitle').textContent=selectedSplit?'③ 成品｜第 '+(splitPieces.indexOf(selectedSplit)+1)+' 張':'③ 成品';
- $('uploadCutBtn').textContent=selectedSplit?(splitUploadUrl(selectedSplit)?'這張已上傳':'上傳這張'):replaceTarget?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖';
+ $('uploadCutBtn').textContent=selectedSplit?(splitUploadUrl(selectedSplit)?'這張已上傳':'上傳這張'):(replaceTarget?'覆蓋原圖（去背結果）':imageEditBridge.active?'上傳並回填商品圖片':'上傳去背圖');
  if(finalDataUrl)$('resultImg').src=finalDataUrl;
  else $('resultImg').removeAttribute('src');
  $('resultImg').hidden=!finalDataUrl||showingGroup();
  $('resultPh').style.display=(finalDataUrl||showingGroup())?'none':'block';
  paintSplitGroup();
  if(showingGroup())$('resultTitle').textContent='③ 成品｜一起調整';
- $('uploadCutBtn').hidden=showingGroup();
- $('uploadCutBtn').disabled=!finalDataUrl||showingGroup()||!!(selectedSplit&&splitUploadUrl(selectedSplit));
- outputNudgeButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy);
+ $('uploadCutBtn').disabled=!finalDataUrl||(selectedSplit?!!splitUploadUrl(selectedSplit):cutoutHandoffVersion===loadVersion);
+ outputNudgeButtons.forEach(button=>{button.disabled=!finalDataUrl||autoBusy;});
  outputScaleButtons.forEach(button=>button.disabled=!finalDataUrl||autoBusy||splitUploading);
+ paintStagedCutouts();
 }
 
 function getOutputCrop(source){
@@ -2488,7 +2612,7 @@ function scaleOutputPiece(source,position,color,centered,multiplier){
  const max=Math.min(outputSideLimit(crop,color,centered),outputSideLimit(crop,color,centered,position));
  position.longSide=Math.max(1,Math.min(current*multiplier,max));
 }
-function make600Image(source,position=null,color=outputColor,centered=outputCentered){
+function make600Image(source,trackRepair=false,position=null,color=outputColor,centered=outputCentered){
  const crop=getOutputCrop(source);
  if(!crop)return '';
  const {x1,y1,sw,sh}=crop;
@@ -2511,7 +2635,9 @@ function make600Image(source,position=null,color=outputColor,centered=outputCent
   position.x=Math.max(-dx,Math.min(600-dw-dx,position.x));
   position.y=Math.max(-dy,Math.min(600-dh-dy,position.y));
  }
- c.drawImage(source,x1,y1,sw,sh,dx+(position?.x||0),dy+(position?.y||0),dw,dh);
+ const placedX=dx+(position?.x||0),placedY=dy+(position?.y||0);
+ if(trackRepair&&sw0===600&&sh0===600)repairFrame=[x1,y1,sw,sh,placedX,placedY,dw,dh];
+ c.drawImage(source,x1,y1,sw,sh,placedX,placedY,dw,dh);
 
  return out.toDataURL('image/png');
 }
@@ -2653,7 +2779,7 @@ function splitOutputKey(piece){
 function splitUploadUrl(piece){return piece.uploads?.[splitOutputKey(piece)]||''}
 function renderSplitPieces(){
  if(!splitPreviewActive){renderSplitQueue();paintSplitGroup();return;}
- for(const piece of splitPieces)piece.previewData=make600Image(piece.source,piece.position??={x:0,y:0},piece.color??outputColor,piece.centered??outputCentered);
+ for(const piece of splitPieces)piece.previewData=make600Image(piece.source,false,piece.position??={x:0,y:0},piece.color??outputColor,piece.centered??outputCentered);
  $('splitEmpty').hidden=splitPieces.length>0;
  $('splitEmpty').textContent=splitPieces.length?'':splitPreviewError||'目前沒有可拆分的商品';
  $('splitTitle').textContent='拆分結果 · '+splitPieces.length+' 張';
@@ -2817,30 +2943,214 @@ function canvasToBlob(c,type,quality){
 
 
 let backgroundCutoutTail=Promise.resolve(),cutoutHandoffVersion=-1,backgroundCutoutCount=0;
-async function upload(dataUrl){
- if(!dataUrl||!window.jiwuTools?.authenticated)return;
- if(imageEditBridge.active&&!replaceTarget){
-  const version=loadVersion;
-  if(cutoutHandoffVersion===version)return;
-  cutoutHandoffVersion=version;
-  const ticket=await imageEditBridge.backgroundTicket();
-  if(ticket){
-   backgroundCutoutCount++;
-   if(version===loadVersion)$('status').textContent='已排入背景上傳，可回後台處理下一張。';
-   backgroundCutoutTail=backgroundCutoutTail.then(async()=>{
-    try{
-     const result=await window.jiwuTools.request('/upload',{dataUrl});
-     if(!result.url)throw Error('上傳未回傳圖片網址');
-     ticket.complete(result.url);
-    }catch(error){ticket.fail(error?.message);}
-    finally{backgroundCutoutCount--;}
-   });
+const stagedCutouts=[];
+let cutoutBatchKey='',cutoutSourceUrl='',stagingCutout=false,uploadingStaged=false,stagedSourceVersion=-1;
+function canQuickCut(){
+ return imageEditBridge.active&&!!window.jiwuTools?.authenticated&&!!cutoutBatchKey&&!!cutoutSourceUrl&&
+  stagedSourceVersion===loadVersion&&!replaceTarget&&cutoutHandoffVersion!==loadVersion&&
+  !stagingCutout&&!splitUploading&&!splitPreviewActive&&!previewUpdating()&&!!finalDataUrl&&
+  stagedCutouts.length<40&&!stagedCutouts.some(item=>item.batchKey!==cutoutBatchKey);
+}
+function currentStagedCutout(){
+ return stagedCutouts.find(entry=>entry.version===loadVersion);
+}
+function productCutoutReady(){
+ return !!cutoutBatchKey&&stagedSourceVersion===loadVersion&&!replaceTarget;
+}
+function paintStagedCutouts(){
+ const canStage=productCutoutReady();
+ const count=stagedCutouts.length;
+ const entry=currentStagedCutout(),button=$('stageCutBtn');
+ $('pasteProductBtn').hidden=!canStage||!cutoutSourceUrl;
+ $('uploadOriginalBtn').hidden=canStage||!!replaceTarget||!!imageEditBridge.catalog;
+ $('uploadOriginalBtn').disabled=!originalDataUrl||autoBusy;
+ $('pasteProductBtn').disabled=splitPreviewActive||autoBusy||!allowProductPaste();
+ $('pasteWholeBtn').hidden=!pastedPhoto||!allowProductPaste();
+ $('pasteWholeBtn').disabled=autoBusy;
+ $('quickCutBtn').hidden=!canStage||!cutoutSourceUrl||cutoutHandoffVersion===loadVersion||!!history.length||baselineIsCut;
+ $('quickCutBtn').disabled=!canQuickCut();
+ const actions=$('cutoutActions'),send=$('uploadStagedBtn');
+ actions.hidden=splitPreviewActive||(!canStage&&!count&&!uploadingStaged);
+ $('uploadCutBtn').hidden=showingGroup()||!actions.hidden;
+ button.title=(entry?'覆蓋這張暫存':'暫存這張')+'（⌘S / Ctrl+S）';
+ const fresh=canStage&&cutoutHandoffVersion!==loadVersion&&!!finalDataUrl;
+ button.disabled=autoBusy||!canStage||!finalDataUrl||stagingCutout||
+  (entry?entry.uploading||entry.dataUrl===finalDataUrl:!fresh);
+ send.title='上傳並回填目前及暫存圖片，共 '+(count+Number(fresh))+' 張（⌘⇧S）';
+ send.disabled=(!count&&!fresh)||uploadingStaged||stagingCutout||autoBusy||!!backgroundCutoutCount;
+ $('discardStagedBtn').hidden=!count;
+ $('discardStagedBtn').disabled=uploadingStaged||stagingCutout||!!backgroundCutoutCount;
+ $('saveBatchBtn').hidden=!count;
+ $('backupTools').hidden=!count;
+ if(!selectedSplit&&cutoutHandoffVersion===loadVersion)$('uploadCutBtn').disabled=true;
+}
+function sendBackup(entries){
+ const items=entries.map(({sourceUrl,dataUrl,backupPng,url})=>({sourceUrl,dataUrl:backupPng||dataUrl,...(url&&!backupPng?{githubUrl:url}:{})}));
+ if(!items.length)return;
+ const blob=new Blob([JSON.stringify({format:'jiwu-cutouts-v1',items})],{type:'application/json'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download='jiwu-cutouts-'+items.length+'-'+Date.now()+'.json';
+ document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+$('saveBatchBtn').onclick=()=>sendBackup(stagedCutouts);
+function updateCutout(entry,dataUrl){
+ // A staged upload can finish after another photo has been opened.
+ entry.repairFrame=dataUrl===finalDataUrl?repairFrame:null;
+ // Backups use the same 600px PNG format even if the user sent a full-size original.
+ entry.backupPng=dataUrl===originalDataUrl&&originalWork?make600Image(originalWork):'';
+ entry.dataUrl=dataUrl;entry.url='';entry.stamp=new Date(Date.now()+8*3600000).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');entry.failed=false;
+}
+async function registerCutout(dataUrl,staged){
+ if(splitPreviewActive||stagingCutout||cutoutHandoffVersion===loadVersion)return;
+ if(stagedCutouts.some(item=>item.batchKey!==cutoutBatchKey)){
+  $('status').textContent='請先處理上一張商品卡的暫存，或下載備份再清除。';return;
+ }
+ if(staged&&stagedCutouts.length>=40){$('status').textContent='已暫存 40 張，請先上傳這一批。';return;}
+ const entry={version:loadVersion,batchKey:cutoutBatchKey,sourceUrl:cutoutSourceUrl};
+ updateCutout(entry,dataUrl);
+ stagingCutout=true;cutoutHandoffVersion=entry.version;paintStagedCutouts();
+ try{
+  const ticket=await imageEditBridge.backgroundTicket({staged});
+  if(!ticket){
+   if(entry.version===loadVersion){
+    cutoutHandoffVersion=-1;$('uploadCutBtn').disabled=false;
+    $('status').textContent='後台未連線，請先另存成品，再從商品卡開啟去背。';
+   }
    return;
   }
-  cutoutHandoffVersion=-1;
-  if(version!==loadVersion)return;
-  if(backgroundCutoutCount)await backgroundCutoutTail;
-  if(version!==loadVersion)return;
+  entry.ticket=ticket;stagedCutouts.push(entry);
+  if(staged&&entry.version===loadVersion)$('status').textContent='已暫存，可回商品卡點下一張去背。';
+  return entry;
+ }finally{stagingCutout=false;paintStagedCutouts();}
+}
+$('stageCutBtn').onclick=async()=>{
+ if(splitPreviewActive||!cutoutBatchKey||stagedSourceVersion!==loadVersion||replaceTarget||!finalDataUrl||previewUpdating()||splitUploading||stagingCutout)return;
+ const entry=currentStagedCutout();
+ if(entry){
+  if(entry.uploading||entry.dataUrl===finalDataUrl)return;
+  updateCutout(entry,finalDataUrl);
+  paintStagedCutouts();$('status').textContent='已覆蓋這張的暫存。';return;
+ }
+ await registerCutout(finalDataUrl,true);
+};
+function runCutouts(batch){
+ for(const entry of batch)entry.uploading=true;
+ backgroundCutoutCount++;uploadingStaged=true;paintStagedCutouts();
+ backgroundCutoutTail=backgroundCutoutTail.then(async()=>{
+  const applying=[],batchIds=batch.map(entry=>entry.ticket.id);
+  let success=0,reason='',uploadError='';
+  const explain=error=>['TypeError','NetworkError','TimeoutError','AbortError'].includes(error?.name)?
+   '無法連上後台。':String(error?.message||'回填失敗').slice(0,100);
+  function keep(entry,message){
+   entry.failed=true;entry.uploading=false;
+   reason=message;entry.ticket.pending(message);paintStagedCutouts();
+  }
+  async function apply(entry){
+   try{
+    // Keep the URL on the staged entry until the form acknowledges it.
+    await entry.ticket.complete(entry.url,entry.repairFrame);
+    const pos=stagedCutouts.indexOf(entry);
+    if(pos>=0)stagedCutouts.splice(pos,1);
+    entry.uploading=false;success++;paintStagedCutouts();
+   }catch(error){keep(entry,explain(error));}
+  }
+  try{
+   // M4 serializes GitHub writes. Send the next image as soon as the previous
+   // write returns, without waiting for the product form's separate receipt.
+   for(const [index,entry] of batch.entries()){
+    if(uploadError&&!entry.url){keep(entry,uploadError);continue;}
+    try{
+     if(!window.jiwuTools?.authenticated)throw Error('請重新登入');
+     if(!entry.ticket.uploading(index+1,batch.length,!!entry.url,index===0?batchIds:undefined))throw Error('原商品卡已關閉，請先下載備份。');
+     const step=(index+1)+'／'+batch.length;
+     $('status').textContent=(entry.url?'回填中 ':entry.ticket.saveLocal?'後台上傳中 ':'上傳中 ')+step+'，已回填 '+success+' 張。';
+     if(!entry.url){
+      if(entry.ticket.saveLocal)entry.url=await entry.ticket.saveLocal(entry);
+      else{
+       const results=await window.jiwuTools.saveProductImages([entry]);
+       if(!results[0])throw Error(results.error||'GitHub 上傳未完成。');
+       entry.url=results[0];
+      }
+     }
+     applying.push(apply(entry));
+    }catch(error){
+     uploadError=explain(error);keep(entry,uploadError);
+    }
+   }
+   await Promise.all(applying);
+  }finally{
+   backgroundCutoutCount--;uploadingStaged=backgroundCutoutCount>0;paintStagedCutouts();
+   const left=batch.length-success;
+   $('status').textContent='已回填 '+success+'/'+batch.length+' 張。'+
+    (left?'保留 '+left+' 張，可重試或下載備份。'+(uploadError||reason):'請回商品卡按「確定」儲存。');
+  }
+ });
+}
+// Register the current preview once, then send one snapshot of the queue.
+// Reuse a staged ticket and its uploaded URL when retrying an unchanged preview.
+async function uploadCutoutBatch(){
+ if(splitPreviewActive){$('status').textContent='請用拆圖左欄的上傳，或先返回修補。';return;}
+ if(stagingCutout||uploadingStaged||backgroundCutoutCount||!window.jiwuTools?.authenticated||
+    drawing||autoBusy||splitUploading||document.querySelector('dialog[open]'))return;
+ if(productCutoutReady()){
+  if(finalTimer)updateFinal();
+  const entry=currentStagedCutout();
+  if(entry){
+   if(finalDataUrl&&entry.dataUrl!==finalDataUrl)updateCutout(entry,finalDataUrl);
+  }else if(cutoutHandoffVersion!==loadVersion&&finalDataUrl){
+   if(!await registerCutout(finalDataUrl,false))return;
+  }
+ }
+ if(stagedCutouts.length)runCutouts([...stagedCutouts]);
+}
+
+// The reusable editor may have switched rows while a message was in flight.
+// An older batch shortcut must never select the new row after a batch is cleared.
+const productParentOrigin=new URLSearchParams(location.search).get('parentOrigin');
+let shortcutRequestId='';
+window.addEventListener('message',event=>{
+ if(!imageEditBridge.trusted?.(event))return;
+ const data=event.data;
+ if(data?.type==='jiwu-image-edit-source'){shortcutRequestId=data.requestId;return;}
+ if(!cutoutBatchKey||data?.batchKey!==cutoutBatchKey||stagedCutouts.some(entry=>entry.batchKey!==cutoutBatchKey))return;
+ if(data.type==='jiwu-image-edit-release'&&alignedRepair){
+  // Drop only the extra layer. A pending upload and the user's current edits survive.
+  alignedRepair=false;repairFrame=null;
+  originalSource=removedSource;
+  originalDataUrl=removedSource.src;
+  $('originalImg').src=originalDataUrl;
+  const g=originalWork.getContext('2d');
+  g.clearRect(0,0,originalWork.width,originalWork.height);g.drawImage(removedSource,0,0);
+ }
+ if(!shortcutRequestId||data.requestId!==shortcutRequestId)return;
+ if(data.type==='jiwu-upload-staged-shortcut'&&stagedCutouts.length)uploadCutoutBatch();
+ if(data.type==='jiwu-upload-current-shortcut'&&productPasteTarget())uploadCutoutBatch();
+});
+
+$('uploadStagedBtn').onclick=uploadCutoutBatch;
+$('discardStagedBtn').onclick=()=>{
+ if(!stagedCutouts.length||uploadingStaged||stagingCutout||backgroundCutoutCount||
+  !confirm('確定清除尚未回填的 '+stagedCutouts.length+' 張去背圖？清除後無法復原，建議先下載備份。'))return;
+ for(const entry of stagedCutouts.splice(0)){
+  if(entry.version===loadVersion)$('stageCutBtn').disabled=true;
+  entry.ticket.fail('已清除暫存，保留原圖');
+ }
+ paintStagedCutouts();$('status').textContent='已清除暫存，原圖不變。';
+};
+window.addEventListener('beforeunload',event=>{
+ if(!stagedCutouts.length&&!stagingCutout)return;
+ event.preventDefault();event.returnValue='';
+});
+async function upload(dataUrl){
+ if(!dataUrl||!window.jiwuTools?.authenticated)return;
+ if(imageEditBridge.active&&!imageEditBridge.catalog&&!replaceTarget){
+  const entry=await registerCutout(dataUrl,false);
+  if(entry){
+   if(entry.version===loadVersion)$('status').textContent='圖片已排入 M4 上傳佇列。';
+   runCutouts([entry]);
+  }
+  return;
  }
  if(window.jiwuTools.busy)return;
  const target=replaceTarget,version=loadVersion;
@@ -2892,18 +3202,17 @@ function resetAll(){
  if(splitUploading)return;
  clearSplitPieces();$('splitBtn').disabled=true;
  replaceTarget=null;
- outputPosition.x=outputPosition.y=0;delete outputPosition.longSide;
- outputNudgeButtons.forEach(button=>button.disabled=true);
  $('uploadCutBtn').textContent='上傳去背圖';
- $('uploadOriginalBtn').hidden=false;
  if($('geminiDialog').open)$('geminiDialog').close();
  document.querySelectorAll('.output-tools button').forEach(el=>el.disabled=el.classList.contains('output-scale'));
- loadVersion++;autoBusy=false;resetBaseline=null;baselineIsCut=false;
+ outputPosition.x=outputPosition.y=0;delete outputPosition.longSide;outputNudgeButtons.forEach(el=>el.disabled=true);
+ pastedPhoto=null;loadVersion++;autoBusy=false;resetBaseline=null;baselineIsCut=false;
  editBox.style.pointerEvents="";
  document.querySelectorAll(".tools input").forEach(el=>el.disabled=false);
  cancelMove();
  clearTimeout(finalTimer);finalTimer=0;
 
+ alignedRepair=false;repairFrame=null;
  originalDataUrl=finalDataUrl='';
  originalSource=removedSource=originalWork=null;
  history=[];
@@ -2933,7 +3242,7 @@ function resetAll(){
 
  [
   'restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn',
-  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','uploadCutBtn','uploadOriginalBtn','resetBtn',
+  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','uploadCutBtn','resetBtn',
   'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'
  ].forEach(id=>$(id).disabled=true);
 
@@ -2942,6 +3251,7 @@ function resetAll(){
  $('result').hidden=true;
  $('url').value='';
  $('status').textContent='';
+ paintStagedCutouts();
  renderSplitQueue();
 }
 
@@ -2975,63 +3285,75 @@ function loadImage(src){
   const img=new Image();
   img.onload=()=>resolve(img);
   img.onerror=reject;
-  img.src=src;
+  img.src=window.jiwuImageURL(src);
  });
 }
 
-let catalogLoadedPreview='';
-const imageEditBridge=createImageEditBridge({
- onBeforeSwitch(){
-  if(jiwuHistoryClaimPending||autoBusy||drawing||splitUploading||moveDrag||moveSelecting||replaceTarget||window.jiwuTools?.busy||document.querySelector('dialog[open]'))return '原圖仍在處理中，請先完成目前的操作。';
-  const current=originalWork?make600Image(canvas,{...outputPosition}):'';
-  const changed=current!==catalogLoadedPreview&&!!current;
-  const hasSplit=stagedSplitCount()>0||splitPreviewActive&&splitQueueCurrent().length>0;
-  if((changed||hasSplit)&&!window.confirm('目前這張圖有未上傳的修改。要放棄修改，切換到下一張嗎？'))return '已保留原來的修圖內容。';
-  stagedSplitBatches.clear();
-  resetAll();
-  renderSplitQueue();
-  catalogLoadedPreview='';
-  $('status').textContent='正在載入下一張圖鑑圖片…';
+let loadedClaimPreview='';
+function safeCatalogSwitch(){
+ if(autoBusy||drawing||splitUploading||stagingCutout||uploadingStaged||replaceTarget||window.jiwuTools?.busy||document.querySelector('dialog[open]'))return '目前圖片正在處理，請稍候。';
+ if(stagedCutouts.length||stagedSplitCount())return '有待上傳暫存，請先完成。';
+ const changed=originalWork&&make600Image(canvas,false,{...outputPosition})!==loadedClaimPreview;
+ if((changed||splitPreviewActive)&&!window.confirm('目前這張圖有未上傳的修改。要放棄修改，切換到下一張嗎？'))return '已保留原來的修圖內容。';
+ resetAll();loadedClaimPreview='';return '';
+}
+
+const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImageEditBridge)({
+ onBeforeSwitch(){return safeCatalogSwitch();},
+ onBeforeClaim({sameParent}){
+  if(autoBusy||drawing||splitUploading||stagingCutout||uploadingStaged||replaceTarget||document.querySelector('dialog[open]'))return '目前圖片正在處理或覆蓋原圖，完成後才可切換。';
+  if(!sameParent&&(stagedCutouts.length||stagedSplitCount()))return '有待上傳的暫存，請先完成，再從另一個商品分頁切換。';
+  if(originalWork&&cutoutHandoffVersion!==loadVersion&&(!cutoutBatchKey||pastedPhoto||splitPreviewActive||make600Image(canvas,false,{...outputPosition})!==loadedClaimPreview))return '工具箱有一張還沒上傳的圖片，請先完成或清除，再切換。';
   return '';
  },
- async onSource({dataUrl}){
+ async onSource({dataUrl,batchKey,sourceUrl,repairDataUrl}){
+  if(splitUploading)throw Error('拆圖還在上傳，請完成後再切換圖片。');
+  if(!stageCurrentSplitBatch({quiet:true}))throw Error('暫存已滿，請先上傳再換圖。');
+  cutoutSourceUrl=sourceUrl;
+  cutoutBatchKey=batchKey||'';
   if(!window.jiwuTools?.authenticated)throw Error('請先登入吉物工具箱');
   const blob=await (await fetch(dataUrl)).blob();
-  await handleFile(blob);
+  await handleFile(blob,null,repairDataUrl);
   if(!originalSource)throw Error('商品圖片載入失敗，請回後台重新點選去背');
-  if(imageEditBridge.reusableCatalog)catalogLoadedPreview=make600Image(canvas,{...outputPosition});
-  $('status').textContent='已載入商品圖片，完成後按「上傳並回填商品圖片」';
+  loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
+  stagedSourceVersion=loadVersion;paintStagedCutouts();
+  if(repairDataUrl!==undefined){
+   $('status').textContent=alignedRepair?'已對齊去背前原圖，按「⊕」可用筆刷或選取補回。':'原圖已變更或無法讀取，目前只能修補這張去背圖。';
+   return;
+  }
+  $('status').textContent=cutoutBatchKey?'可直接貼上去背圖（⌘V），再按「暫存」或「上傳」。':'已載入商品圖片，完成後按「上傳並回填商品圖片」';
  },
  onError(message){$('status').textContent='❌ '+message;},
  onApplied(url){
   if($('url').value!==url)return;
   $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回圖鑑分頁按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
-  if(imageEditBridge.reusableCatalog)catalogLoadedPreview=make600Image(canvas,{...outputPosition});
+  if(imageEditBridge.reusableCatalog)loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
   else if(imageEditBridge.catalog)window.close();
  }
 });
 
-if(imageEditBridge.catalog){
- $('uploadCutBtn').setAttribute('aria-keyshortcuts','Meta+Shift+S');
- $('uploadCutBtn').title='上傳並回填商品圖片（⌘⇧S）';
-}
-
-const existingToolTab=jiwuCutoutTabBus('tool');
-existingToolTab?.onClaim((peer,requestId,kind)=>{
- if(kind==='catalog'){if(imageEditBridge.adoptCatalog(peer,location.origin,requestId)){ $('uploadCutBtn').setAttribute('aria-keyshortcuts','Meta+Shift+S');$('uploadCutBtn').title='上傳並回填商品圖片（⌘⇧S）'; }return;}
- const busy=()=>jiwuHistoryClaimPending||autoBusy||drawing||splitUploading||moveDrag||moveSelecting||
-    window.jiwuTools?.busy||document.querySelector('dialog[open]')||replaceTarget||
-    originalWork||stagedSplitCount()>0;
- const message='工具箱有一張還沒完成的圖片，請先完成或清除，再切換。';
- if(kind==='history')return jiwuAcceptHistoryClaim(existingToolTab,peer,requestId,()=>busy()?message:'',message=>{$('status').textContent=message;});
- if(busy()){
-  $('status').textContent=message;
-  peer.postMessage({type:'jiwu-image-edit-error',requestId,message},location.origin);return;
+if(!productBridgeMode){
+ const applyCatalogShortcut=()=>{if(imageEditBridge.catalog){$('uploadCutBtn').setAttribute('aria-keyshortcuts','Meta+Shift+S');$('uploadCutBtn').title='上傳並回填商品圖片（⌘⇧S）';}};
+ applyCatalogShortcut();
+ const bus=jiwuCutoutTabBus('tool');
+ bus?.onClaim((peer,requestId,kind)=>{
+  if(kind==='catalog'){if(imageEditBridge.adoptCatalog(peer,location.origin,requestId))applyCatalogShortcut();return;}
+  const guard=()=>safeCatalogSwitch();
+  if(kind==='history')return jiwuAcceptHistoryClaim(bus,peer,requestId,guard,message=>{$('status').textContent=message;});
+  const reason=guard();
+  if(reason){peer.postMessage({type:'jiwu-image-edit-error',requestId,message:reason},location.origin);return;}
+  const target=new URL('/image-tools/remove.html',location.origin);
+  target.search=new URLSearchParams({tabFrom:peer.id,tabRequest:requestId,tabPeer:bus.id,v:'20261229-unified'});
+  bus.redirect();location.replace(target.href);
+ });
+ if(bus&&launchQuery.get('tabKind')==='catalog'){
+  const from=launchQuery.get('tabFrom'),id=launchQuery.get('tabRequest');
+  if(/^[a-f0-9]{32}$/.test(from||'')&&/^[A-Za-z0-9_-]{16,128}$/.test(id||'')){
+   const dest=new URL(location.href);for(const key of ['tabFrom','tabRequest','tabPeer','tabKind'])dest.searchParams.delete(key);
+   window.history.replaceState(window.history.state,'',dest);if(imageEditBridge.adoptCatalog(bus.restore(from),location.origin,id))applyCatalogShortcut();
+  }
  }
- const target=new URL('/amnbk/cutout/remove.html',location.origin);
- target.search=new URLSearchParams({tabFrom:peer.id,tabRequest:requestId,tabPeer:existingToolTab.id,v:'20261222-existing-tab-1'});
- existingToolTab.redirect();location.replace(target.href);
-});
+}
 
 new ResizeObserver(()=>{
  requestAnimationFrame(()=>{
