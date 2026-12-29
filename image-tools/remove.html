@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-white-plush-tools'){u.searchParams.set('v','20261229-white-plush-tools');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-hires-white'){u.searchParams.set('v','20261229-hires-white');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -1508,7 +1508,7 @@ function boostPaleContrast(work,{width,height,data:src}){
 function whiteStudioPhotoMask(before,photo){
  const {width:w,height:h,data:src}=before,W=photo?.naturalWidth,H=photo?.naturalHeight;
  const x0=Math.floor((w-W)/2),y0=Math.floor((h-H)/2),n=w*h;
- if(!W||!H||x0<0||y0<0||Math.min(W,H)<64||n>2000*2000)return null;
+ if(!W||!H||x0<0||y0<0||Math.min(W,H)<64||n>2048*2048)return null;
  const samples=[];
  for(let k=0;k<64;k++){
   const x=x0+Math.floor((k+.5)*W/64),y=y0+Math.floor((k+.5)*H/64);
