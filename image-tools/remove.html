@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-hires-white'){u.searchParams.set('v','20261229-hires-white');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-opaque-interior'){u.searchParams.set('v','20261229-opaque-interior');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -1502,13 +1502,78 @@ function boostPaleContrast(work,{width,height,data:src}){
 // A dark garment connected to an already recognized subject is not background.
 // If the lost foreground cannot be joined confidently, fail without changing
 // the user's picture instead of accepting a partial cutout.
+// Preserve white fabric/embroidery inside opaque product silhouettes. This is
+// NOT a general hole-fill: exterior, open gaps and thin chain loops stay clear;
+// broad transparent windows and actual background-coloured inner openings
+// are not filled. Use only when the opaque source has a uniform white rim.
+function preserveOpaqueInterior(result,before,photo){
+ const {width:w,height:h,data:src}=before,d=result.data,W=photo?.naturalWidth,H=photo?.naturalHeight,n=w*h;
+ const x0=Math.floor((w-W)/2),y0=Math.floor((h-H)/2);
+ if(!W||!H||x0<0||y0<0||Math.min(W,H)<64||n>2048*2048)return;
+ const rim=[];
+ for(let t=0;t<48;t++){
+  const x=x0+Math.floor((t+.5)*W/48),y=y0+Math.floor((t+.5)*H/48);
+  for(const p of [y0*w+x,(y0+H-1)*w+x,y*w+x0,y*w+x0+W-1]){
+   const i=p*4,lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
+   if(src[i+3]>=250&&lo>=245&&hi-lo<=9)rim.push([src[i],src[i+1],src[i+2]]);
+  }
+ }
+ if(rim.length<188)return;
+ const bg=[0,1,2].map(k=>rim.map(v=>v[k]).sort((a,b)=>a-b)[Math.floor(rim.length/2)]);
+ if(rim.filter(v=>Math.max(...v.map((a,k)=>Math.abs(a-bg[k])))<=4).length<rim.length*.98)return;
+ const seen=new Uint8Array(n),queue=new Uint32Array(n);let head=0,tail=0;
+ function visit(p){if(!seen[p]&&d[p*4+3]<230){seen[p]=1;queue[tail++]=p;}}
+ for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}
+ for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
+ while(head<tail){
+  const p=queue[head++],x=p%w,y=(p/w)|0;
+  for(let yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(w-1,x+1);xx++)visit(yy*w+xx);
+ }
+ // Manhattan distance from the true exterior, capped at a small width; this
+ // keeps a small open chain ring or strap from being filled in.
+ const depth=Math.max(6,Math.ceil(Math.max(W,H)*.015)),distance=new Uint8Array(n);
+ for(let p=0;p<n;p++)distance[p]=seen[p]?0:depth+1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;let v=distance[p];if(x)v=Math.min(v,distance[p-1]+1);if(y)v=Math.min(v,distance[p-w]+1);distance[p]=v;}
+ for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const p=y*w+x;let v=distance[p];if(x<w-1)v=Math.min(v,distance[p+1]+1);if(y<h-1)v=Math.min(v,distance[p+w]+1);distance[p]=v;}
+ const maxHole=Math.max(16,Math.round(W*H*.003)),tiny=Math.max(6,Math.round(W*H*.00004));
+ for(let start=0;start<n;start++){
+  if(seen[start]||d[start*4+3]>=230)continue;
+  head=0;tail=1;queue[0]=start;seen[start]=1;let minDepth=depth+1,contrast=0,originalOpaque=true;
+  while(head<tail){
+   const p=queue[head++],x=p%w,y=(p/w)|0,i=p*4;
+   minDepth=Math.min(minDepth,distance[p]);contrast+=Math.max(Math.abs(src[i]-bg[0]),Math.abs(src[i+1]-bg[1]),Math.abs(src[i+2]-bg[2]));
+   if(src[i+3]<250)originalOpaque=false;
+   for(let yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(w-1,x+1);xx++)visit(yy*w+xx);
+  }
+  if(!originalOpaque||minDepth<=depth||tail>maxHole||(tail>tiny&&contrast/tail<1.8))continue;
+  for(let k=0;k<tail;k++){const i=queue[k]*4;d[i]=src[i];d[i+1]=src[i+1];d[i+2]=src[i+2];d[i+3]=src[i+3];}
+ }
+}
+
 // A uniform white product photo has independent pixel evidence. Use it only
 // when its background and foreground are clearly separable, preserving the
 // entire original subject (including closely-spaced metallic beads).
 function whiteStudioPhotoMask(before,photo){
  const {width:w,height:h,data:src}=before,W=photo?.naturalWidth,H=photo?.naturalHeight;
  const x0=Math.floor((w-W)/2),y0=Math.floor((h-H)/2),n=w*h;
- if(!W||!H||x0<0||y0<0||Math.min(W,H)<64||n>2048*2048)return null;
+ if(!W||!H||x0<0||y0<0||Math.min(W,H)<64||n>4096*4096)return null;
+ // Large official photos use a 2048px analysis proxy; preserve the source
+ // pixel grid and RGB, rather than falling back just because a photo is large.
+ if(n>2048*2048){
+  const scale=Math.min(1,2048/Math.max(W,H));
+  const pw=Math.max(1,Math.round(W*scale)),ph=Math.max(1,Math.round(H*scale));
+  const original=document.createElement('canvas'),proxy=document.createElement('canvas');
+  original.width=w;original.height=h;original.getContext('2d').putImageData(before,0,0);
+  proxy.width=pw;proxy.height=ph;const pc=proxy.getContext('2d',{willReadFrequently:true});
+  pc.imageSmoothingQuality='high';pc.drawImage(original,x0,y0,W,H,0,0,pw,ph);
+  const small=whiteStudioPhotoMask(pc.getImageData(0,0,pw,ph),{naturalWidth:pw,naturalHeight:ph});
+  if(!small){original.width=original.height=1;proxy.width=proxy.height=1;return null;}
+  pc.putImageData(small,0,0);const oc=original.getContext('2d',{willReadFrequently:true});
+  oc.clearRect(0,0,w,h);oc.imageSmoothingQuality='high';oc.drawImage(proxy,x0,y0,W,H);
+  const output=oc.getImageData(0,0,w,h),data=output.data;
+  for(let i=0;i<data.length;i+=4){const alpha=Math.min(src[i+3],data[i+3]);if(alpha>=230){data[i]=src[i];data[i+1]=src[i+1];data[i+2]=src[i+2];}data[i+3]=alpha;}
+  original.width=original.height=1;proxy.width=proxy.height=1;return output;
+ }
  const samples=[];
  for(let k=0;k<64;k++){
   const x=x0+Math.floor((k+.5)*W/64),y=y0+Math.floor((k+.5)*H/64);
@@ -1561,7 +1626,15 @@ function whiteStudioPhotoMask(before,photo){
  const baseY=main.maxY-Math.max(4,(main.maxY-main.minY)*.10);
  for(let y=Math.max(y0,Math.floor(baseY));y<=main.maxY;y++)for(let x=main.minX;x<=main.maxX;x++){
   const q=y*w+x,j=q*4;if(labels[q]!==main.id||dist[q]<7||dist[q]>=18)continue;
-  if(Math.max(src[j],src[j+1],src[j+2])-Math.min(src[j],src[j+1],src[j+2])<=6)baseShadow++;
+  if(Math.max(src[j],src[j+1],src[j+2])-Math.min(src[j],src[j+1],src[j+2])>6)continue;
+  const reachShadow=Math.max(3,Math.ceil(Math.max(W,H)/180));
+  // A thin light band beside a definite subject is real white fabric.
+  // Only diffuse neutral halo pixels separated from the strong core count.
+  let hasCore=false;
+  outer:for(let yy=Math.max(y0,y-reachShadow);yy<=Math.min(y0+H-1,y+reachShadow);yy++)for(let xx=Math.max(x0,x-reachShadow);xx<=Math.min(x0+W-1,x+reachShadow);xx++){
+   const k=yy*w+xx;if(labels[k]===main.id&&dist[k]>=18){hasCore=true;break outer;}
+  }
+  if(!hasCore)baseShadow++;
  }
  if(baseShadow>Math.max(80,main.pixels*.006))return null;
  // Large enclosed clear regions may be transparent acrylic, rather than
@@ -1608,6 +1681,7 @@ function whiteStudioPhotoMask(before,photo){
   }
   d[i+3]=Math.min(src[i+3],Math.round(a*255));
  }
+ preserveOpaqueInterior(out,before,photo);
  return out;
 }
 
@@ -1691,6 +1765,7 @@ function applyCutMask(result,before,pale){
  if(regions)smoothLightContour(result,src,regions);
  else refineCutEdges(result);
  if(!recoverStudioForeground(result,before,originalSource))return false;
+ preserveOpaqueInterior(result,before,originalSource);
  let solid=0,visible=0,removed=0,uncertain=0;
  for(let i=3;i<d.length;i+=4){
   d[i]=Math.min(src[i],pale&&d[i]>=220?255:d[i]);
