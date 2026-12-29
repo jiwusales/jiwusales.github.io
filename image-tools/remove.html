@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-white-plush'){u.searchParams.set('v','20261229-white-plush');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-white-plush-tools'){u.searchParams.set('v','20261229-white-plush-tools');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -484,9 +484,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 .workspace .tools{grid-template-columns:minmax(134px,2fr) minmax(0,5fr) minmax(0,3fr)}
 .tool-auto{grid-template-columns:1fr 1.9fr}
 .workspace .tools #autoCutBtn{color:var(--accent-ink)}
-.workspace .tools #geminiCutBtn{white-space:nowrap}
 .workspace .tool-auto button{padding-inline:1px;min-width:0}
-.workspace .tools #geminiCutBtn{color:var(--accent-ink);background:#f7f1eb}
 @media(max-width:960px){
  .workspace .tools{grid-template-columns:minmax(120px,2.2fr) minmax(0,5fr)}
  .workspace .tool-auto button{font-size:12px}
@@ -679,7 +677,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     <div class="tools">
      <div class="tool-auto">
       <button id="autoCutBtn" class="primary" type="button" aria-label="Auto 自動去背" title="自動去背" disabled>Auto</button>
-      <button id="geminiCutBtn" type="button" aria-label="Gemini 網頁手動去背" title="複製原圖和指令，開啟 Gemini 網頁版，再匯回透明 PNG" disabled>Gemini 手動</button>
+
      </div>
      <div class="tool-actions" role="group" aria-label="修補操作">
       <button id="eraseBtn" class="active" type="button" aria-label="擦除" title="擦除" aria-pressed="true" disabled>⊖</button>
@@ -1042,7 +1040,6 @@ $('undoBtn').onclick=undo;
 $('resetCutBtn').onclick=resetCut;
 $('autoCutBtn').onclick=()=>autoCut();
 $('quickCutBtn').onclick=()=>{if(canQuickCut())void autoCut('quick');};
-$('geminiCutBtn').onclick=()=>autoCut('web');
 $('closeGemini').onclick=()=>$('geminiDialog').close();
 $('splitBtn').onclick=splitCurrent;
 $('uploadAllSplitBtn').onclick=()=>uploadSplitPieces(splitPieces,{all:true});
@@ -1289,7 +1286,7 @@ async function handleFile(f,target=null,repairDataUrl){
   $('originalPh').style.display='none';
   setupEditor();
   resetBaseline=ctx.getImageData(0,0,canvas.width,canvas.height);baselineIsCut=false;
-  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','geminiCutBtn','autoBrightnessBtn','brightnessStrength',
+  ['restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn','resetCutBtn','autoCutBtn','autoBrightnessBtn','brightnessStrength',
    'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'].forEach(id=>$(id).disabled=false);
   applyZoom(true);updateFinal();
   $('status').textContent=target?'已載入「'+target.name+'」':'已載入圖片';
@@ -1567,6 +1564,25 @@ function whiteStudioPhotoMask(before,photo){
   if(Math.max(src[j],src[j+1],src[j+2])-Math.min(src[j],src[j+1],src[j+2])<=6)baseShadow++;
  }
  if(baseShadow>Math.max(80,main.pixels*.006))return null;
+ // Large enclosed clear regions may be transparent acrylic, rather than
+ // backdrop. Defer these to the model instead of punching holes in the
+ // material. A narrow bead-chain loop is intentionally allowed.
+ const holes=new Uint8Array(n);
+ for(let y=main.minY;y<=main.maxY;y++)for(let x=main.minX;x<=main.maxX;x++){
+  const p=y*w+x;if(holes[p]||labels[p]===main.id)continue;
+  let head=0,tail=1,minX=x,maxX=x,minY=y,maxY=y,edge=false;
+  holes[p]=1;queue[0]=p;
+  while(head<tail){
+   const q=queue[head++],xx=q%w,yy=(q/w)|0;minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);minY=Math.min(minY,yy);maxY=Math.max(maxY,yy);
+   if(xx===main.minX||xx===main.maxX||yy===main.minY||yy===main.maxY)edge=true;
+   for(const z of [xx>main.minX?q-1:-1,xx<main.maxX?q+1:-1,yy>main.minY?q-w:-1,yy<main.maxY?q+w:-1]){
+    if(z>=0&&!holes[z]&&labels[z]!==main.id){holes[z]=1;queue[tail++]=z;}
+   }
+  }
+  const short=Math.min(maxX-minX+1,maxY-minY+1),long=Math.max(maxX-minX+1,maxY-minY+1);
+  if(!edge&&tail>W*H*.003&&short>Math.min(W,H)*.065&&short/long>.25)return null;
+ }
+
  const out=new ImageData(new Uint8ClampedArray(src),w,h),d=out.data;
  const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
  for(let p=0;p<n;p++){
@@ -2049,7 +2065,7 @@ async function autoCut(kind='auto',getFile=null){
     result=await localMask(before,subject,current);
     if(!current())return;
     if(!applyCutMask(result,before,pale)||(kind==='quick'&&!quickCutSafe(result,before))){
-     report('無法確認完整輪廓，已保留去背前的圖片。可按 Gemini 重試。');return;
+     report('無法確認完整輪廓，已保留去背前的圖片。可用筆刷或魔術棒修補。');return;
     }
    }
   }
@@ -3480,7 +3496,7 @@ function resetAll(){
 
  [
   'restoreBtn','eraseBtn','shapeCircleBtn','shapeBoxBtn','shapeWandBtn','shapeMoveBtn','clearSelectionBtn',
-  'undoBtn','resetCutBtn','autoCutBtn','geminiCutBtn','autoBrightnessBtn','brightnessStrength','uploadCutBtn','resetBtn',
+  'undoBtn','resetCutBtn','autoCutBtn','autoBrightnessBtn','brightnessStrength','uploadCutBtn','resetBtn',
   'panBtn','zoomOutBtn','zoomResetBtn','zoomInBtn','bgCheckBtn'
  ].forEach(id=>$(id).disabled=true);
 
