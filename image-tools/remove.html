@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-opaque-interior'){u.searchParams.set('v','20261229-opaque-interior');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-clean-outline'){u.searchParams.set('v','20261229-clean-outline');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -733,7 +733,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
    <section class="panel" id="panelResult" aria-labelledby="resultTitle">
     <header class="panel-head">
      <h2 class="title" id="resultTitle">③ 成品</h2>
-     <span class="preview-size">600 × 600</span>
+     <span class="preview-size" id="outputResolution">1024 × 1024</span>
     </header>
     <div class="preview-frame">
      <div class="imgbox" id="resultBox">
@@ -858,6 +858,8 @@ function showSplit(){splitResults.hidden=false;}
 function closeSplit(){if(splitUploading)return;showSplit(false);splitPreviewActive=false;selectedSplit=null;if(originalWork)refreshOutputButtons();}
 let replaceTarget=null;
 let alignedRepair=false,repairFrame=null;
+const HD_OUTPUT_SIZE=1024;
+const outputPixelSize=()=>alignedRepair?600:HD_OUTPUT_SIZE;
 let originalDataUrl='',finalDataUrl='',originalSource=null,removedSource=null,originalWork=null;
 let panning=false,panStart=null;
 let mode='erase',repairMode='erase',shapeMode='circle',drawing=false,pointerInside=false;
@@ -1614,7 +1616,21 @@ function whiteStudioPhotoMask(before,photo){
  // Weak or tiny detached marks are not a product. If a coloured accessory
  // is detached or the photo has several ambiguous subjects, use the model.
  const kept=new Set([main.id]);let total=main.strong;
+ // A small sparse wordmark in the outer footer belongs to the studio layout,
+ // not the dominant photographed product. Keep genuine detached objects:
+ // require separation, marginal placement, shallow text geometry and low mass.
+ const footerMark=g=>{
+  if(main.strong<W*H*.15||g.strong>main.strong*.025)return false;
+  const gw=g.maxX-g.minX+1,gh=g.maxY-g.minY+1;
+  const gap=Math.max(3,Math.round(Math.min(W,H)*.015));
+  const below=g.minY>main.maxY+gap&&g.minY>=y0+H*.86;
+  const above=g.maxY<main.minY-gap&&g.maxY<=y0+H*.14;
+  const nearSide=g.minX<=x0+W*.18||g.maxX>=x0+W*.82;
+  const textLike=gw>=gh*2&&gh<=H*.085&&gw<=W*.32&&g.pixels/(gw*gh)<.62;
+  return (below||above)&&nearSide&&textLike;
+ };
  for(const g of groups.slice(1)){
+  if(footerMark(g))continue;
   if(g.strong>=minStrong&&g.strong/g.pixels>=.65){kept.add(g.id);total+=g.strong;continue;}
   if(g.saturated>=Math.max(24,Math.round(W*H*.0001)))return null;
  }
@@ -1658,23 +1674,34 @@ function whiteStudioPhotoMask(before,photo){
 
  const out=new ImageData(new Uint8ClampedArray(src),w,h),d=out.data;
  const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ // Matte pollution spans multiple source pixels, not just the very last
+ // pixel. Keep the whole interior intact and estimate opacity across a
+ // narrow original-pixel contour band against deep nearby fabric.
+ const edge=new Uint8Array(n),band=Math.max(2,Math.min(4,Math.ceil(Math.max(W,H)/650)));
+ for(let p=0;p<n;p++){
+  if(!kept.has(labels[p]))continue;
+  const x=p%w,y=(p/w)|0;
+  edgeLoop:for(const [dx,dy] of dirs)for(let r=1;r<=band;r++){
+   const xx=x+dx*r,yy=y+dy*r;if(xx<0||xx>=w||yy<0||yy>=h||labels[yy*w+xx]!==labels[p]){edge[p]=1;break edgeLoop;}
+  }
+ }
  for(let p=0;p<n;p++){
   const i=p*4,v=dist[p];if(!kept.has(labels[p])){d[i+3]=0;continue;}
   let a=v>=18?1:Math.max(0,(v-6)/12);
   const x=p%w,y=(p/w)|0;
-  let boundary=false;
-  for(const [dx,dy] of dirs){const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h||!kept.has(labels[yy*w+xx])){boundary=true;break;}}
-  if(!boundary)a=1;
+  if(!edge[p])a=1;
   else {
    let best=null;
-   for(const [dx,dy] of dirs)for(let r=1;r<=Math.max(3,reach);r++){
+   for(const [dx,dy] of dirs)for(let r=1;r<=Math.max(4,Math.min(8,Math.ceil(Math.max(W,H)/165)));r++){
     const xx=x+dx*r,yy=y+dy*r;if(xx<0||xx>=w||yy<0||yy>=h)break;
-    const q=yy*w+xx,j=q*4;if(labels[q]!==labels[p]||dist[q]<v+7)continue;
+    const q=yy*w+xx,j=q*4;if(labels[q]!==labels[p]||dist[q]<Math.max(20,v+4))continue;
+    // Prefer actual inward fabric rather than another white-contaminated edge.
+    if(r>reach&&[q-1,q+1,q-w,q+w].some(k=>k<0||k>=n||labels[k]!==labels[p]))continue;
     const f=[src[j]-bg[0],src[j+1]-bg[1],src[j+2]-bg[2]],e=[src[i]-bg[0],src[i+1]-bg[1],src[i+2]-bg[2]];
     const len=f[0]*f[0]+f[1]*f[1]+f[2]*f[2];if(len<400)continue;
     const mix=(f[0]*e[0]+f[1]*e[1]+f[2]*e[2])/len;if(mix<.04||mix>.97)continue;
     const err=Math.max(...e.map((c,k)=>Math.abs(c-mix*f[k])));if(err>7)continue;
-    const merit=err+r*.4;
+    const merit=err+r*.60+(edge[q]?5:0);
     if(!best||merit<best.merit)best={mix,merit,f};
    }
    if(best){a=best.mix;for(let k=0;k<3;k++)d[i+k]=Math.round(bg[k]+best.f[k]);}
@@ -2872,6 +2899,7 @@ function updateFinal(preserveSplitPlacement=false){
 
 function renderFinalPreview(){
  repairFrame=null;
+ const pixels=outputPixelSize();$('outputResolution').textContent=pixels+' × '+pixels;
  const whole=make600Image(canvas,alignedRepair,outputPosition);
  if(selectedSplit&&splitPreviewActive){
   finalDataUrl=make600Image(selectedSplit.source,false,selectedSplit.position??={x:0,y:0},selectedSplit.color??outputColor,selectedSplit.centered??outputCentered);
@@ -2940,6 +2968,21 @@ function scaleOutputPiece(source,position,color,centered,multiplier){
  const max=Math.min(outputSideLimit(crop,color,centered),outputSideLimit(crop,color,centered,position));
  position.longSide=Math.max(1,Math.min(current*multiplier,max));
 }
+function polishHDDetails(c,w,h){
+ const image=c.getImageData(0,0,w,h),d=image.data,base=new Uint8ClampedArray(d);
+ const lum=i=>.2126*base[i]+.7152*base[i+1]+.0722*base[i+2];
+ const offsets=[-4,4,-4*w,4*w];
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const i=(y*w+x)*4;
+  if(base[i+3]<250||offsets.some(k=>base[i+k+3]<250))continue;
+  const delta=Math.max(-4,Math.min(4,(lum(i)-offsets.reduce((sum,k)=>sum+lum(i+k),0)/4)*.18));
+  if(Math.abs(delta)<.6)continue;
+  // Neutral luminance detail only, with no clipping or saturation boost.
+  const safe=Math.max(-Math.min(base[i],base[i+1],base[i+2]),Math.min(255-Math.max(base[i],base[i+1],base[i+2]),delta));
+  for(let k=0;k<3;k++)d[i+k]=base[i+k]+safe;
+ }
+ c.putImageData(image,0,0);
+}
 function make600Image(source,trackRepair=false,position=null,color=outputColor,centered=outputCentered){
  const crop=getOutputCrop(source);
  if(!crop)return '';
@@ -2951,7 +2994,8 @@ function make600Image(source,trackRepair=false,position=null,color=outputColor,c
  const dw=Math.round(sw*scale),dh=Math.round(sh*scale);
 
  const out=document.createElement('canvas');
- out.width=600;out.height=600;
+ const pixels=outputPixelSize(),ratio=pixels/600;
+ out.width=pixels;out.height=pixels;
  const c=out.getContext('2d');
  c.imageSmoothingEnabled=true;
  c.imageSmoothingQuality='high';
@@ -2965,7 +3009,8 @@ function make600Image(source,trackRepair=false,position=null,color=outputColor,c
  }
  const placedX=dx+(position?.x||0),placedY=dy+(position?.y||0);
  if(trackRepair&&source.width===600&&source.height===600)repairFrame=[x1,y1,sw,sh,placedX,placedY,dw,dh];
- c.drawImage(source,x1,y1,sw,sh,placedX,placedY,dw,dh);
+ c.drawImage(source,x1,y1,sw,sh,placedX*ratio,placedY*ratio,dw*ratio,dh*ratio);
+ if(pixels===HD_OUTPUT_SIZE&&baselineIsCut&&Math.max(sw,sh)>=Math.max(dw,dh)*ratio*.95)polishHDDetails(c,pixels,pixels);
 
  return out.toDataURL('image/png');
 }
