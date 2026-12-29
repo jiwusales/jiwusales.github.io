@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-clean-outline'){u.searchParams.set('v','20261229-clean-outline');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-seam-protect'){u.searchParams.set('v','20261229-seam-protect');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -1547,7 +1547,11 @@ function preserveOpaqueInterior(result,before,photo){
    if(src[i+3]<250)originalOpaque=false;
    for(let yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(w-1,x+1);xx++)visit(yy*w+xx);
   }
-  if(!originalOpaque||minDepth<=depth||tail>maxHole||(tail>tiny&&contrast/tail<1.8))continue;
+  // A small enclosed patch of pale fabric next to a seam is not an
+  // opening. The previous depth guard missed these near the silhouette.
+  // Require non-white source evidence, even on the edge-near patch.
+  const texturedPocket=tail<=Math.max(12,Math.round(W*H*.00025))&&contrast/tail>=9;
+  if(!originalOpaque||tail>maxHole||(!texturedPocket&&minDepth<=depth)||(tail>tiny&&contrast/tail<1.8))continue;
   for(let k=0;k<tail;k++){const i=queue[k]*4;d[i]=src[i];d[i+1]=src[i+1];d[i+2]=src[i+2];d[i+3]=src[i+3];}
  }
 }
