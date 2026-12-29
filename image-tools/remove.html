@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-brightness'){u.searchParams.set('v','20261229-brightness');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-studio-rescue'){u.searchParams.set('v','20261229-studio-rescue');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -1501,6 +1501,80 @@ function boostPaleContrast(work,{width,height,data:src}){
 }
 
 // Accept transparency only. Never paint generated colours onto a product.
+// On a verified white studio backdrop, check independent colour evidence.
+// A dark garment connected to an already recognized subject is not background.
+// If the lost foreground cannot be joined confidently, fail without changing
+// the user's picture instead of accepting a partial cutout.
+function recoverStudioForeground(result,before,photo){
+ const {width:w,height:h,data:src}=before,d=result.data;
+ const W=photo?.naturalWidth,H=photo?.naturalHeight;
+ const x0=Math.floor((w-W)/2),y0=Math.floor((h-H)/2);
+ if(!W||!H||x0<0||y0<0||Math.min(W,H)<64)return true;
+ const n=w*h, samples=[];
+ for(let t=0;t<64;t++){
+  const x=x0+Math.floor((t+.5)*W/64),y=y0+Math.floor((t+.5)*H/64);
+  for(const p of [y0*w+x,(y0+H-1)*w+x,y*w+x0,y*w+x0+W-1]){
+   const i=p*4,lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
+   if(src[i+3]>=250&&lo>=240&&hi-lo<=13)samples.push([src[i],src[i+1],src[i+2]]);
+  }
+ }
+ // Not a clean, opaque white studio image (e.g. transparent products or busy
+ // photo backgrounds). Keep the original model and existing validation.
+ if(samples.length<250)return true;
+ const bg=samples.reduce((a,c)=>[a[0]+c[0],a[1]+c[1],a[2]+c[2]],[0,0,0]).map(v=>v/samples.length);
+ if(samples.filter(c=>Math.max(...c.map((v,k)=>Math.abs(v-bg[k])))<=9).length<samples.length*.97)return true;
+ const bgY=(bg[0]+2*bg[1]+bg[2])/4;
+ const score=new Uint8Array(n), seen=new Uint8Array(n),queue=new Uint32Array(n);
+ let foreground=0,missing=0;
+ for(let y=y0;y<y0+H;y++)for(let x=x0;x<x0+W;x++){
+  const p=y*w+x,i=p*4;if(src[i+3]<250)continue;
+  const r=src[i],g=src[i+1],b=src[i+2],
+   chroma=Math.max(r,g,b)-Math.min(r,g,b),dark=bgY-(r+2*g+b)/4;
+  // Avoid recovering the faint grey studio shadow under a product.
+  const v=Math.max(chroma*1.6,dark>=45?dark:0);
+  if(v>=13)score[p]=Math.min(255,Math.round(v));
+  if(v>=28){foreground++;if(d[i+3]<128)missing++;}
+ }
+ const minimum=Math.max(40,Math.round(W*H*.0005));
+ if(foreground<minimum||missing<minimum||missing<foreground*.06)return true;
+ let restored=0,unresolved=0;
+ for(let start=0;start<n;start++){
+  if(seen[start]||score[start]<13)continue;
+  let tail=1,head=0,core=0,lost=0,overlap=0;queue[0]=start;seen[start]=1;
+  while(head<tail){
+   const p=queue[head++],x=p%w,y=(p/w)|0,a=d[p*4+3];
+   if(score[p]>=28){core++;if(a<128)lost++;}
+   if(a>=192)overlap++;
+   for(let yy=Math.max(y0,y-1);yy<=Math.min(y0+H-1,y+1);yy++)for(let xx=Math.max(x0,x-1);xx<=Math.min(x0+W-1,x+1);xx++){
+    const q=yy*w+xx;if(!seen[q]&&score[q]>=13){seen[q]=1;queue[tail++]=q;}
+   }
+  }
+  if(lost<minimum)continue;
+  // A connected coloured component touches the current subject, or is
+  // separated only by a few antialiased/very pale pixels.
+  let attached=overlap>=Math.max(8,Math.min(80,Math.round(core*.012)));
+  if(!attached){
+   const reach=Math.max(3,Math.min(12,Math.ceil(Math.max(W,H)/140)));
+   outer:for(let k=0;k<tail;k+=Math.max(1,Math.floor(tail/3000))){
+    const p=queue[k],x=p%w,y=(p/w)|0;
+    for(const [dx,dy] of [[reach,0],[-reach,0],[0,reach],[0,-reach],[reach,reach],[-reach,reach],[reach,-reach],[-reach,-reach]]){
+     const xx=x+dx,yy=y+dy;if(xx>=0&&xx<w&&yy>=0&&yy<h&&d[(yy*w+xx)*4+3]>=192){attached=true;break outer;}
+    }
+   }
+  }
+  if(!attached){unresolved+=lost;continue;}
+  for(let k=0;k<tail;k++){
+   const p=queue[k],i=p*4;
+   const v=score[p],a=v>=28?255:Math.round(255*(v-12)/16);
+   if(a>d[i+3]){d[i]=src[i];d[i+1]=src[i+1];d[i+2]=src[i+2];d[i+3]=Math.min(src[i+3],a);}
+  }
+  restored+=lost;
+ }
+ // If a clearly coloured piece remains missing, do not mark a partial mask
+ // as a success (in particular do not allow one-click upload).
+ return unresolved<minimum&&missing-restored<Math.max(minimum,foreground*.04);
+}
+
 function applyCutMask(result,before,pale){
  const d=result.data,src=before.data;
  for(let i=0;i<d.length;i+=4){
@@ -1510,6 +1584,7 @@ function applyCutMask(result,before,pale){
  const regions=cleanWhiteCutout(result);
  if(regions)smoothLightContour(result,src,regions);
  else refineCutEdges(result);
+ if(!recoverStudioForeground(result,before,originalSource))return false;
  let solid=0,visible=0,removed=0,uncertain=0;
  for(let i=3;i<d.length;i+=4){
   d[i]=Math.min(src[i],pale&&d[i]>=220?255:d[i]);
@@ -2708,7 +2783,7 @@ function make600Image(source,trackRepair=false,position=null,color=outputColor,c
   position.y=Math.max(-dy,Math.min(600-dh-dy,position.y));
  }
  const placedX=dx+(position?.x||0),placedY=dy+(position?.y||0);
- if(trackRepair&&sw0===600&&sh0===600)repairFrame=[x1,y1,sw,sh,placedX,placedY,dw,dh];
+ if(trackRepair&&source.width===600&&source.height===600)repairFrame=[x1,y1,sw,sh,placedX,placedY,dw,dh];
  c.drawImage(source,x1,y1,sw,sh,placedX,placedY,dw,dh);
 
  return out.toDataURL('image/png');
