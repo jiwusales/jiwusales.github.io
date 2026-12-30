@@ -89,7 +89,22 @@ function fileDate(name){
  const date=match.slice(1,4).join('-'),time=Date.parse(date+'T00:00:00Z');
  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===date?date:'';
 }
-let publicList,publicReadAt=0,pendingList;
+let publicList,publicReadAt=0,pendingList,publicRevision='';
+const imageTreeCache=new Map(), imageDateCache=new Map();
+async function readPublicImageTree(sha){
+ if(!blobID.test(sha||''))throw Error('圖片資料夾版本格式異常');
+ if(imageTreeCache.has(sha))return imageTreeCache.get(sha);
+ const tree=await (await publicGet(publicRepo+'/git/trees/'+sha)).json();
+ if(tree.truncated||!Array.isArray(tree.tree))throw Error('無法取得完整的圖片清單');
+ if(imageTreeCache.size>=12)imageTreeCache.delete(imageTreeCache.keys().next().value);
+ imageTreeCache.set(sha,tree.tree);return tree.tree;
+}
+async function readPublicImageFolder(sha,prefix,depth=0){
+ if(depth>10)throw Error('圖片資料夾層級異常');
+ const tree=await readPublicImageTree(sha);
+ const children=await Promise.all(tree.filter(e=>e.type==='tree'&&imagePath(prefix+'/'+e.path+'/placeholder.png')).map(e=>readPublicImageFolder(e.sha,prefix+'/'+e.path,depth+1)));
+ return [...tree.filter(e=>e.type==='blob').map(e=>({...e,path:prefix+'/'+e.path})),...children.flat()];
+}
 async function readImageList(refresh){
  if(pendingList)return pendingList;
  if(publicList&&!refresh&&Date.now()-publicReadAt<120000)return publicList;
@@ -98,21 +113,31 @@ async function readImageList(refresh){
   const ref=await (await publicGet(publicRepo+'/git/ref/heads/main?jiwu_refresh='+Date.now())).json();
   const revision=ref.object?.sha;
   if(!blobID.test(revision||''))throw Error('無法取得圖庫最新版本，請重新查詢');
-  const tree=await (await publicGet(publicRepo+'/git/trees/'+revision+'?recursive=1')).json();
-  if(tree.truncated||!Array.isArray(tree.tree))throw Error('無法取得完整的圖片清單');
-  const index=tree.tree.find(entry=>entry.type==='blob'&&entry.path==='.jiwu-image-index.json');
+  if(publicList&&publicRevision===revision){publicReadAt=Date.now();return publicList;}
+  // GitHub may return 500 when enumerating the entire repository recursively.
+  // Read the immutable root and the two actual image directories separately.
+  const root=await readPublicImageTree(revision);
+  const folders=root.filter(e=>e.type==='tree'&&['images','images_1350'].includes(e.path));
+  if(!folders.length)throw Error('找不到圖庫資料夾');
+  const index=root.find(entry=>entry.type==='blob'&&entry.path==='.jiwu-image-index.json');
   const query=blobID.test(index?.sha)?'?v='+index.sha:'';
-  const {dates}=await (await publicGet(rawRepo+revision+'/.jiwu-image-index.json'+query)).json();
-  if(!dates||typeof dates!=='object')throw Error('暫時無法讀取圖片日期');
+  const datesRequest=(async()=>{
+   if(index?.sha&&imageDateCache.has(index.sha))return imageDateCache.get(index.sha);
+   const {dates}=await (await publicGet(rawRepo+revision+'/.jiwu-image-index.json'+query)).json();
+   if(!dates||typeof dates!=='object')throw Error('暫時無法讀取圖片日期');
+   if(index?.sha){if(imageDateCache.size>=4)imageDateCache.delete(imageDateCache.keys().next().value);imageDateCache.set(index.sha,dates);}
+   return dates;
+  })();
+  const [trees,dates]=await Promise.all([Promise.all(folders.map(e=>readPublicImageFolder(e.sha,e.path))),datesRequest]);
   const items=[];
-  for(const {type,path,sha} of tree.tree){
+  for(const {type,path,sha} of trees.flat()){
    if(type!=='blob'||!imagePath(path)||!blobID.test(sha))continue;
    const name=path.split('/').pop(),folder=path.split('/')[0];
    const date=/^20\d{2}-\d{2}-\d{2}$/.test(dates[path])?dates[path]:fileDate(name);
    items.push({name,folder,path,sha,date,revision,url:window.jiwuImageURL(rawURL(path))});
   }
   items.sort((a,b)=>b.date.localeCompare(a.date)||b.name.localeCompare(a.name));
-  publicReadAt=Date.now();
+  publicReadAt=Date.now();publicRevision=revision;
   return publicList=items;
  })().finally(()=>{pendingList=null;});
  return pendingList;
