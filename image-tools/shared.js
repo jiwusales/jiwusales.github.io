@@ -58,7 +58,7 @@ const AUTH='https://jiwu-mac-relay.jiwusales.workers.dev/functions/v1/jiwu-admin
 const KEY='jiwu_image_tools_session';
 let token=sessionStorage.getItem(KEY)||'',authenticated=false,busy=false;
 const login=document.getElementById('toolLogin'),error=document.getElementById('toolLoginError');
-function lock(message=''){authenticated=false;token='';sessionStorage.removeItem(KEY);document.body.classList.remove('tools-authenticated');document.documentElement.classList.remove('tools-restoring');error.textContent=message;}
+function lock(message=''){authenticated=false;token='';sessionStorage.removeItem(KEY);document.body.classList.remove('tools-authenticated');document.documentElement.classList.remove('tools-restoring');error.textContent=message;window.dispatchEvent(new Event('tools-locked'));}
 async function admin(action,params={}){
  const uploading=action==='githubImageUpload';
  const res=await fetch(AUTH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...params}),signal:AbortSignal.timeout(uploading?90000:25000)});

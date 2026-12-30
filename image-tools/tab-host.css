@@ -1,0 +1,7 @@
+html.jiwu-tool-pane body>.tool-header{display:none!important}
+html.jiwu-tool-pane body.remove-page{grid-template-rows:minmax(0,1fr)!important}
+html.jiwu-host-away{overflow:hidden!important;overscroll-behavior:none}
+body.jiwu-host-away>:not(.tool-header):not(.tool-login):not(script):not(style):not(.jiwu-tool-frame){visibility:hidden!important;pointer-events:none!important}
+iframe.jiwu-tool-frame{display:block!important;position:fixed!important;left:0!important;top:var(--jiwu-pane-top,58px)!important;width:100%!important;height:calc(100dvh - var(--jiwu-pane-top,58px))!important;border:0!important;margin:0!important;padding:0!important;background:#fff;z-index:8!important}
+iframe.jiwu-tool-frame[data-active="false"]{visibility:hidden!important;pointer-events:none!important}
+iframe.jiwu-tool-frame[data-active="true"]{visibility:visible!important;pointer-events:auto!important}

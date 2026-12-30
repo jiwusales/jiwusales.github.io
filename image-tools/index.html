@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261222-history-tab-1'){u.searchParams.set('v','20261222-history-tab-1');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261230-persistent-tabs-1'){u.searchParams.set('v','20261230-persistent-tabs-1');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
 <!-- JIWU_FAILOVER:END -->
 <script>try{const t=sessionStorage.getItem('jiwu_image_tools_session');if(t&&Number(t.split('.')[0])>Date.now())document.documentElement.classList.add('tools-restoring');}catch(_){}</script>
-<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261230-history-split-tree" defer></script>
+<link rel="stylesheet" href="./shared.css?v=20261208-create-1"><script src="./shared.js?v=20261230-persistent-tabs-1" defer></script>
 <meta charset="UTF-8">
 <meta name="jiwu-release" content="20261212-manager">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -239,6 +239,9 @@ body.manage{margin:0;padding:0!important;background:#f5f6f8;color:#333;font-fami
 @media(max-width:420px){.tool-header .jiwu-mode-switch{width:12px!important;height:12px!important;font-size:9px!important}.tool-header{gap:3px!important}.tool-header strong{font-size:12px!important}.tool-header nav a{padding-inline:3px!important}}
 @media(max-width:340px){.tool-header strong{font-size:11px!important}.tool-header .jiwu-mode-switch{width:11px!important;height:11px!important;font-size:8px!important}.tool-header nav a,.tool-header #logout{padding-inline:2px!important}}
 </style>
+<script>try{if(new URLSearchParams(location.search).get('jiwuPane')==='1'&&window.parent!==window&&window.parent.location.origin===location.origin&&window.parent.jiwuPaneHost)document.documentElement.classList.add('jiwu-tool-pane');}catch(_){}</script>
+<link rel="stylesheet" href="./tab-host.css?v=20261230-persistent-tabs-1">
+<script src="./tab-host.js?v=20261230-persistent-tabs-1" defer></script>
 </head>
 <body class="manage">
 <header class="tool-header">
@@ -675,6 +678,7 @@ function jiwuCutoutTabBus(role){
   const ticket={path:item.path,sha:item.sha,revision:item.revision,overwrite:item.overwrite===true,name:item.name};
   const returnState={...filter,input:parseDate()===filter.date?date.value:undefined,page,scrollY:window.scrollY};
   try{
+   if(window.jiwuOpenHistoryFromManager){const result=await window.jiwuOpenHistoryFromManager(ticket,returnState);if(result?.handled){showMessage(result.message);return;}}
    historyEditorBus??=jiwuCutoutTabBus('admin');
    const editor=historyEditorBus?await historyEditorBus.find('history'):null;
    if(!editor){
