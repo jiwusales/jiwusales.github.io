@@ -1,3 +1,19 @@
+function jiwuOwnedEditPath(value){
+ try{
+  const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port)return '';
+  let path='';
+  if(u.hostname==='raw.githubusercontent.com')path=u.pathname.match(/^\/jiwusales\/imgh\/(?:refs\/heads\/)?main\/(.+)$/)?.[1]||'';
+  else if(u.hostname==='github.com')path=u.pathname.match(/^\/jiwusales\/imgh\/(?:raw|blob)\/(?:refs\/heads\/)?main\/(.+)$/)?.[1]||'';
+  else if(['cdn.jsdelivr.net','fastly.jsdelivr.net','testingcf.jsdelivr.net','gcore.jsdelivr.net'].includes(u.hostname))path=u.pathname.match(/^\/gh\/jiwusales\/imgh(?:@main)?\/(.+)$/)?.[1]||'';
+  else if(u.hostname==='jiwusales.github.io')path=u.pathname.match(/^\/imgh\/(.+)$/)?.[1]||'';
+  else if(u.hostname==='img88.jiwusales.workers.dev'&&(!u.searchParams.get('ref')||u.searchParams.get('ref')==='main'))path=u.pathname.match(/^\/media\/(.+)$/)?.[1]||'';
+  path=decodeURIComponent(path);
+  if(!/^(?:images|images_1350)\/(?:munyu\/)?(?![. ])[^/\\%?#\x00-\x1f\x7f]+\.(?:png|jpe?g|webp|gif)$/i.test(path)||path.split('/').length>3||path.startsWith('images_1350/munyu/')||new TextEncoder().encode(path.split('/').at(-1)).length>255)return '';
+  return path;
+ }catch{return '';}
+}
+function jiwuOwnedEditURL(path){return 'https://raw.githubusercontent.com/jiwusales/imgh/main/'+path.split('/').map(encodeURIComponent).join('/');}
+function jiwuReusedImageReceipt(data){return !!(data?.reused===true&&/^[a-f0-9]{40}$/.test(data.sha||'')&&jiwuOwnedEditPath(data.url)&&data.url===jiwuOwnedEditURL(jiwuOwnedEditPath(data.url)));}
 /* Same-origin, top-level tab handoff. Cross-origin or unsupported browsers keep the opener bridge. */
 export function jiwuCutoutTabBus(role){
  if(window.top!==window||typeof BroadcastChannel!=='function')return null;
@@ -170,7 +186,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
   let busy=false;
   const original=root.jiwuTools;
   const owner=opener;
-  async function upload(dataUrl){
+  async function upload(dataUrl,newFile=false){
    if(busy)throw Error('圖片正在上傳，請稍候。');
    if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/png;base64,'))throw Error('請上傳去背成品。');
    busy=true;
@@ -180,10 +196,10 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
     const done=(error,url)=>{clearTimeout(timer);port1.close();error?reject(Error(error)):resolve({url});};
     const timer=setTimeout(()=>done('原後台未回應，請重試。'),100000);
     port1.onmessage=({data})=>{
-     if(typeof data?.url==='string'&&/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url))done('',data.url);
+     if(typeof data?.url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url)||jiwuReusedImageReceipt(data)))done('',data.url);
      else done(String(data?.error||'圖庫未確認上傳。').slice(0,180));
     };
-    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp},parentOrigin,[port2]);}
+    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile},parentOrigin,[port2]);}
     catch{port2.close();done('原商品卡已關閉。');}
    });}finally{busy=false;}
   }
@@ -203,7 +219,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
    });
   }
   root.jiwuTools={parentEditor:opener,get authenticated(){return !owner.closed;},get busy(){return busy;},
-   request(path,body){if(path==='/cutout')return nativeCutout(body);if(path!=='/upload'||body?.path!==undefined||body?.sha!==undefined)throw Error('這個視窗只能上傳目前的去背成品。');return upload(body?.dataUrl);},
+   request(path,body){if(path==='/cutout')return nativeCutout(body);if(path!=='/upload'||body?.path!==undefined||body?.sha!==undefined)throw Error('這個視窗只能上傳目前的去背成品。');return upload(body?.dataUrl,body?.newFile===true);},
    saveProductImages(){throw Error('請從已登入的後台重新開啟修圖。');}
   };
   root.document.documentElement.classList.remove('tools-restoring');
@@ -298,7 +314,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
       if(data?.started===true){wait(200000);return;}
       if(data?.setup===true){wait(21*60*1000);return;}
       const url=data?.url;
-      if(typeof url==='string'&&/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_(\d{8}_\d{6})(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.(png|jpg|webp)$/.exec(url)?.[1]===stamp)finish(url);
+      if(typeof url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_(\d{8}_\d{6})(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.(png|jpg|webp)$/.exec(url)?.[1]===stamp||jiwuReusedImageReceipt(data)))finish(url);
       else finish('',typeof data?.error==='string'?data.error.slice(0,180):'');
      };
      wait(8000);
@@ -383,7 +399,7 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   if(root.jiwuTools.parentEditor===opener)return true;
   let busy=false;
   const original=originalTools??root.jiwuTools;originalTools=original;
-  async function upload(dataUrl){
+  async function upload(dataUrl,newFile=false){
    if(busy)throw Error('圖片正在上傳，請稍候。');
    if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/png;base64,'))throw Error('請上傳去背成品。');
    busy=true;
@@ -393,15 +409,15 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
     const done=(error,url)=>{clearTimeout(timer);port1.close();error?reject(Error(error)):resolve({url});};
     const timer=setTimeout(()=>done('原後台未回應，請重試。'),100000);
     port1.onmessage=({data})=>{
-     if(typeof data?.url==='string'&&/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url))done('',data.url);
+     if(typeof data?.url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url)||jiwuReusedImageReceipt(data)))done('',data.url);
      else done(String(data?.error||'圖庫未確認上傳。').slice(0,180));
     };
-    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp},parentOrigin,[port2]);}
+    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile},parentOrigin,[port2]);}
     catch{port2.close();done('原商品卡已關閉。');}
    });}finally{busy=false;}
   }
   root.jiwuTools={parentEditor:opener,get authenticated(){return !opener.closed;},get busy(){return busy;},
-   request(path,body){if(path==='/cutout'&&parentOrigin===root.location.origin&&original.authenticated)return original.request(path,body);if(path!=='/upload'||body?.path!==undefined||body?.sha!==undefined)throw Error('這個視窗只能上傳目前的去背成品。');return upload(body?.dataUrl);},
+   request(path,body){if(path==='/cutout'&&parentOrigin===root.location.origin&&original.authenticated)return original.request(path,body);if(path!=='/upload'||body?.path!==undefined||body?.sha!==undefined)throw Error('這個視窗只能上傳目前的去背成品。');return upload(body?.dataUrl,body?.newFile===true);},
    saveProductImages(){throw Error('請從已登入的後台重新開啟修圖。');}
   };
   root.document.documentElement.classList.remove('tools-restoring');

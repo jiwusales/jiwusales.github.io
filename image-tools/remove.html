@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261229-seam-protect'){u.searchParams.set('v','20261229-seam-protect');location.replace(u.href);}})();</script>
+<script>(()=>{const u=new URL(location.href);if(u.searchParams.get('v')!=='20261230-reuse-image'){u.searchParams.set('v','20261230-reuse-image');location.replace(u.href);}})();</script>
 <!-- JIWU_FAILOVER:BEGIN -->
 <script id="jiwu-failover-config">window.JIWU_FAILOVER_CONFIG={"primaryOrigin":"https://jiwu-mac-relay.jiwusales.workers.dev","backupOrigin":"https://jiwu-api.eu1.netbird.services","preferredRoute":"primary"};</script>
 <script id="jiwu-failover-transport" src="jiwu-transport.js?v=20261107-image-tools-netbird-1"></script>
@@ -797,7 +797,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261229-unified';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261230-reuse-image';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -3224,7 +3224,7 @@ async function uploadSplitPieces(pieces,{all=false}={}){
    splitStatus.textContent='正在上傳 '+(n+1)+'／'+pending.length;
    if(button)button.textContent='上傳中…';
    try{
-    const result=await window.jiwuTools.request('/upload',{dataUrl:item.data});
+    const result=await window.jiwuTools.request('/upload',{dataUrl:item.data,newFile:true});
     if(!result.url)throw Error('上傳未回傳圖片網址');
     if(item.piece){
      item.piece.uploads??={};item.piece.uploads[item.key]=result.url;
