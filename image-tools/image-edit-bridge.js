@@ -389,6 +389,15 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
  let active=(catalog||params.get('edit')==='launch'&&isProductEditorOrigin(parentOrigin))&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId)&&!!opener;
  let sourceLoading=false,sourceLoaded=false,resultUrl='',pendingUpload=null;
  let originalTools=null;
+ // MessagePort acceptance and window switches can arrive in either order.
+ // Only the short catalog handoff participates here, never the storage request.
+ let handoff=null;
+ function afterHandoff(run){
+  const pending=handoff;
+  if(!pending)return false;
+  pending.next=run;
+  return true;
+ }
  function post(type,extra={},id=requestId){
   if(!active)return false;
   try{if(opener.closed)return false;opener.postMessage({type,requestId:id,...extra},parentOrigin);return true;}catch{return false;}
@@ -403,6 +412,9 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
    if(busy)throw Error('圖片正在上傳，請稍候。');
    if(typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/png;base64,'))throw Error('請上傳去背成品。');
    busy=true;
+   const background=catalog&&!newFile&&!!onCatalogStored;
+   const transfer=background?{next:null}:null;
+   if(transfer)handoff=transfer;
    try{return await new Promise((resolve,reject)=>{
     const {port1,port2}=new MessageChannel();
     const stamp=new Date(Date.now()+8*3600000).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');
@@ -415,9 +427,16 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
      if(typeof data?.url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url)||jiwuReusedImageReceipt(data)))done('',data.url);
      else done(String(data?.error||'圖庫未確認上傳。').slice(0,180));
     };
-    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile,background:catalog&&!newFile&&!!onCatalogStored},parentOrigin,[port2]);}
+    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile,background},parentOrigin,[port2]);}
     catch{port2.close();done('原商品卡已關閉。');}
-   });}finally{busy=false;}
+   });}finally{
+    busy=false;
+    if(transfer&&handoff===transfer){
+     handoff=null;
+     // Let the caller finish resetting the canvas before loading the next source.
+     if(transfer.next)setTimeout(transfer.next,0);
+    }
+   }
   }
   root.jiwuTools={parentEditor:opener,get authenticated(){return !opener.closed;},get busy(){return busy;},
    request(path,body){if(path==='/cutout'&&parentOrigin===root.location.origin&&original.authenticated)return original.request(path,body);if(path!=='/upload'||body?.path!==undefined||body?.sha!==undefined)throw Error('這個視窗只能上傳目前的去背成品。');return upload(body?.dataUrl,body?.newFile===true);},
@@ -444,6 +463,10 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   if(data.type==='jiwu-image-edit-switch'){
    if(typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
    if(catalog&&!reusableCatalog)return;
+   if(reusableCatalog&&afterHandoff(()=>receive(event))){
+    post('jiwu-image-edit-switch-review',{nextRequestId:data.nextRequestId});
+    return;
+   }
    if(reusableCatalog){
     let reason='';
     if(sourceLoading||pendingUpload||root.jiwuTools?.busy)reason='原圖仍在載入或上傳，請稍候再切換。';
@@ -500,6 +523,7 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   const allowed=origin===catalogOrigin||(origin===root.location.origin&&isProductEditorOrigin(origin));
   if(!peer||!allowed||typeof id!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(id))return false;
   if(active&&catalog&&peer===opener&&id===requestId){ready();return true;}
+  if(afterHandoff(()=>adoptCatalog(peer,origin,id)))return true;
   const reject=message=>{try{peer.postMessage({type:'jiwu-catalog-adopt-rejected',requestId:id,message},origin);}catch{}return false;};
   if(sourceLoading||pendingUpload||root.jiwuTools?.busy)return reject('原圖仍在載入或上傳，請先完成目前操作。');
   let reason='';

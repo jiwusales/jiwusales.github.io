@@ -800,7 +800,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261231-background-images';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261231-next-image';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -3542,9 +3542,16 @@ async function upload(dataUrl){
   const r=await window.jiwuTools.request('/upload',{dataUrl,...(target?{path:target.path,sha:target.sha}:{})});
   if(version!==loadVersion)return;
   if(r.queued&&imageEditBridge.catalog){
-   loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
-   $('url').value='';
-   $('status').textContent='✔ 已回填圖鑑卡，圖片正在背景上傳。';
+   // The catalog owns the PNG and all retries now. Never clear a newer edit.
+   if(dataUrl===finalDataUrl&&!previewUpdating()&&!splitPreviewActive&&!splitPieces.length&&!splitUploading&&!stagedCutouts.length&&!stagedSplitCount()&&!document.querySelector('dialog[open]')){
+    resetAll();
+    loadedClaimPreview='';cutoutSourceUrl='';catalogIdleVersion=loadVersion;
+    $('editPrompt').textContent='請從圖鑑選擇下一張圖片';
+    $('status').textContent='✔ 已回填圖鑑卡，可接下一張。';
+   }else{
+    loadedClaimPreview=dataUrl;
+    $('status').textContent='✔ 已回填圖鑑卡，已保留目前的編輯內容。';
+   }
    return;
   }
 
@@ -3678,7 +3685,7 @@ function loadImage(src){
  });
 }
 
-let loadedClaimPreview='';
+let loadedClaimPreview='',catalogIdleVersion=-1;
 function safeCatalogSwitch(){
  if(autoBusy||drawing||splitUploading||stagingCutout||uploadingStaged||replaceTarget||window.jiwuTools?.busy||document.querySelector('dialog[open]'))return '目前圖片正在處理，請稍候。';
  if(stagedCutouts.length||stagedSplitCount())return '有待上傳暫存，請先完成。';
@@ -3688,7 +3695,11 @@ function safeCatalogSwitch(){
 }
 
 const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImageEditBridge)({
- onBeforeSwitch(){return safeCatalogSwitch();},
+ onBeforeSwitch(){
+  const reason=safeCatalogSwitch();
+  if(!reason){catalogIdleVersion=-1;$('status').textContent='正在載入下一張圖片…';}
+  return reason;
+ },
  onBeforeClaim({sameParent}){
   if(autoBusy||drawing||splitUploading||stagingCutout||uploadingStaged||replaceTarget||document.querySelector('dialog[open]'))return '目前圖片正在處理或覆蓋原圖，完成後才可切換。';
   if(!sameParent&&(stagedCutouts.length||stagedSplitCount()))return '有待上傳的暫存，請先完成，再從另一個商品分頁切換。';
@@ -3715,9 +3726,9 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
  },
  onError(message){$('status').textContent='❌ '+message;},
  onCatalogStored(url){
-  if(!originalWork||loadedClaimPreview!==make600Image(canvas,false,{...outputPosition}))return;
+  if(catalogIdleVersion!==loadVersion||originalWork)return;
   $('url').value=url;$('url').scrollLeft=0;$('result').hidden=!url;
-  $('status').textContent=url?'✔ 圖鑑圖片已上傳。':'已保留原圖。';
+  $('status').textContent=url?'✔ 圖鑑圖片已上傳，可接下一張。':'已保留原圖，可接下一張。';
  },
  onApplied(url){
   if($('url').value!==url)return;
