@@ -379,7 +379,7 @@ async function catalogImageDataURL(value){
   fileReader.readAsDataURL(new Blob(parts,{type:mime}));
  });
 }
-export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch},root=window){
+export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch,onCatalogStored},root=window){
  const params=new URLSearchParams(root.location.search);
  let requestId=params.get('request')||'',parentOrigin=params.get('parentOrigin')||'';
  let opener=root.opener;
@@ -409,10 +409,13 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
     const done=(error,url)=>{clearTimeout(timer);port1.close();error?reject(Error(error)):resolve({url});};
     const timer=setTimeout(()=>done('原後台未回應，請重試。'),100000);
     port1.onmessage=({data})=>{
+     if(catalog&&!newFile&&data?.queued===true){
+      clearTimeout(timer);port1.close();resolve({queued:true});return;
+     }
      if(typeof data?.url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_\d{8}_\d{6}(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.png$/.test(data.url)||jiwuReusedImageReceipt(data)))done('',data.url);
      else done(String(data?.error||'圖庫未確認上傳。').slice(0,180));
     };
-    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile},parentOrigin,[port2]);}
+    try{opener.postMessage({type:'jiwu-image-edit-parent-upload',requestId,dataUrl,stamp,newFile,background:catalog&&!newFile&&!!onCatalogStored},parentOrigin,[port2]);}
     catch{port2.close();done('原商品卡已關閉。');}
    });}finally{busy=false;}
   }
@@ -434,6 +437,10 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
   if(!active||event.origin!==parentOrigin||event.source!==opener)return;
   const data=event.data;
   if(!data||typeof data!=='object'||data.requestId!==requestId)return;
+  if(catalog&&data.type==='jiwu-catalog-upload-done'){
+   if(data.url===''||jiwuOwnedEditPath(data.url))onCatalogStored?.(data.url);
+   return;
+  }
   if(data.type==='jiwu-image-edit-switch'){
    if(typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
    if(catalog&&!reusableCatalog)return;

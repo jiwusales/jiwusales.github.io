@@ -800,7 +800,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261230-reuse-image';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261231-background-images';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -3541,6 +3541,12 @@ async function upload(dataUrl){
  try{
   const r=await window.jiwuTools.request('/upload',{dataUrl,...(target?{path:target.path,sha:target.sha}:{})});
   if(version!==loadVersion)return;
+  if(r.queued&&imageEditBridge.catalog){
+   loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
+   $('url').value='';
+   $('status').textContent='✔ 已回填圖鑑卡，圖片正在背景上傳。可回圖鑑儲存商品，繼續下一張。';
+   return;
+  }
 
   if(target){
    const updated={path:target.path,sha:r.sha,previousSha:target.sha,name:target.name,at:Date.now()};
@@ -3708,6 +3714,11 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
   $('status').textContent=cutoutBatchKey?'可直接貼上去背圖（⌘V），再按「暫存」或「上傳」。':'已載入商品圖片，完成後按「上傳並回填商品圖片」';
  },
  onError(message){$('status').textContent='❌ '+message;},
+ onCatalogStored(url){
+  if(!originalWork||loadedClaimPreview!==make600Image(canvas,false,{...outputPosition}))return;
+  $('url').value=url;$('url').scrollLeft=0;$('result').hidden=!url;
+  $('status').textContent=url?'✔ 圖片已上傳，請回圖鑑按「儲存商品」':'已保留原圖。';
+ },
  onApplied(url){
   if($('url').value!==url)return;
   $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回圖鑑分頁按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
