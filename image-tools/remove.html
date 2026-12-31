@@ -3535,7 +3535,7 @@ async function upload(dataUrl){
  }
  if(window.jiwuTools.busy)return;
  const target=replaceTarget,version=loadVersion;
- $('status').textContent='上傳中…';
+ $('status').textContent=imageEditBridge.catalog?'正在回填圖鑑卡…':'上傳中…';
  $('result').hidden=true;
 
  try{
@@ -3544,7 +3544,7 @@ async function upload(dataUrl){
   if(r.queued&&imageEditBridge.catalog){
    loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
    $('url').value='';
-   $('status').textContent='✔ 已回填圖鑑卡，圖片正在背景上傳。可回圖鑑儲存商品，繼續下一張。';
+   $('status').textContent='✔ 已回填圖鑑卡，圖片正在背景上傳。';
    return;
   }
 
@@ -3717,11 +3717,11 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
  onCatalogStored(url){
   if(!originalWork||loadedClaimPreview!==make600Image(canvas,false,{...outputPosition}))return;
   $('url').value=url;$('url').scrollLeft=0;$('result').hidden=!url;
-  $('status').textContent=url?'✔ 圖片已上傳，請回圖鑑按「儲存商品」':'已保留原圖。';
+  $('status').textContent=url?'✔ 圖鑑圖片已上傳。':'已保留原圖。';
  },
  onApplied(url){
   if($('url').value!==url)return;
-  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡，請回圖鑑分頁按「儲存商品」':'✔ 已回填商品圖片，請回後台按「確定」儲存';
+  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡。':'✔ 已回填商品圖片，請回後台按「確定」儲存';
   if(imageEditBridge.reusableCatalog)loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
   else if(imageEditBridge.catalog)window.close();
  }
