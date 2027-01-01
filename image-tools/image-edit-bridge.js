@@ -302,7 +302,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
     uploading(position,total,applyOnly,batchIds){return post('jiwu-image-edit-uploading',{position,total,applyOnly,batchIds},id);},
     // Only the opener that accepted this exact ticket may upload it on the LAN.
     // Each attempt has a separate reply port. Neither window passes login details.
-    saveLocal:accepted.lan?({dataUrl,stamp})=>new Promise((resolve,reject)=>{
+    saveLocal:accepted.lan?({dataUrl,stamp,newFile=false})=>new Promise((resolve,reject)=>{
      const {port1,port2}=new MessageChannel();
      let timer;
      const finish=(url,message)=>{
@@ -320,7 +320,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
      wait(8000);
      try{
       if(opener.closed)throw Error();
-      opener.postMessage({type:'jiwu-image-edit-lan-upload',requestId:id,dataUrl,stamp},parentOrigin,[port2]);
+      opener.postMessage({type:'jiwu-image-edit-lan-upload',requestId:id,dataUrl,stamp,newFile},parentOrigin,[port2]);
      }catch{finish('','原商品卡已關閉，請下載備份。');}
     }):null,
     pending(message){return post('jiwu-image-edit-pending',{message:String(message||'尚未回填').slice(0,180)},id);},
