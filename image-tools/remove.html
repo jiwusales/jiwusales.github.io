@@ -3465,7 +3465,7 @@ function runCutouts(batch){
    backgroundCutoutCount--;uploadingStaged=backgroundCutoutCount>0;paintStagedCutouts();
    const left=batch.length-success;
    $('status').textContent='已回填 '+success+'/'+batch.length+' 張。'+
-    (left?'保留 '+left+' 張，可重試或下載備份。'+(uploadError||reason):'請回商品卡按「確定」儲存。');
+    (left?'保留 '+left+' 張，可重試或下載備份。'+(uploadError||reason):'商品已回填，後台將自動儲存。');
   }
  });
 }
@@ -3733,7 +3733,7 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
  },
  onApplied(url){
   if($('url').value!==url)return;
-  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡。':'✔ 已回填商品圖片，請回後台按「確定」儲存';
+  $('status').textContent=imageEditBridge.catalog?'✔ 已回填圖鑑卡。':'✔ 已回填商品圖片，後台將自動儲存';
   if(imageEditBridge.reusableCatalog)loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
   else if(imageEditBridge.catalog)window.close();
  }
