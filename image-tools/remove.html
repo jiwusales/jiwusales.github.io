@@ -800,7 +800,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20270101-paste-new-file';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20270101-instant-product-preview';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -3448,7 +3448,14 @@ function runCutouts(batch){
      const step=(index+1)+'／'+batch.length;
      $('status').textContent=(entry.url?'回填中 ':entry.ticket.saveLocal?'後台上傳中 ':'上傳中 ')+step+'，已回填 '+success+' 張。';
      if(!entry.url){
-      if(entry.ticket.saveLocal)entry.url=await entry.ticket.saveLocal(entry);
+      if(entry.ticket.saveLocal){
+       const saved=await entry.ticket.saveLocal(entry);
+       if(saved?.queued===true){
+        const pos=stagedCutouts.indexOf(entry);if(pos>=0)stagedCutouts.splice(pos,1);
+        entry.uploading=false;success++;paintStagedCutouts();continue;
+       }
+       entry.url=saved;
+      }
       else{
        const results=await window.jiwuTools.saveProductImages([entry]);
        if(!results[0])throw Error(results.error||'GitHub 上傳未完成。');
@@ -3465,7 +3472,7 @@ function runCutouts(batch){
    backgroundCutoutCount--;uploadingStaged=backgroundCutoutCount>0;paintStagedCutouts();
    const left=batch.length-success;
    $('status').textContent='已回填 '+success+'/'+batch.length+' 張。'+
-    (left?'保留 '+left+' 張，可重試或下載備份。'+(uploadError||reason):'商品已回填，後台將自動儲存。');
+    (left?'保留 '+left+' 張，可重試或下載備份。'+(uploadError||reason):'已交由後台背景儲存，可接下一張。');
   }
  });
 }
