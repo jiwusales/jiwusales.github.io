@@ -800,7 +800,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20261231-next-image';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20270101-paste-new-file';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -907,7 +907,7 @@ $('file').onchange=()=>{const f=$('file').files[0];if(f)handleFile(f)};
 
 // A product editor owns a specific row in the opener. Pasting a result must
 // change only the working pixels, never reset the bridge or start a new file.
-let pastedPhoto=null;
+let pastedPhoto=null,pastedProductVersion=-1;
 function productPasteTarget(){
  return imageEditBridge.active&&!!cutoutBatchKey&&!!cutoutSourceUrl&&
   stagedSourceVersion===loadVersion&&!!originalWork&&!replaceTarget&&!!window.jiwuTools?.authenticated;
@@ -968,7 +968,7 @@ $('pasteWholeBtn').onclick=()=>{
  if(!pastedPhoto||pastedPhoto.version!==loadVersion||!allowProductPaste()||autoBusy||drawing||splitUploading)return;
  cancelMove();saveHistory();
  const c=pastedPhoto.work;
- ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(c,0,0);pastedPhoto=null;
+ ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(c,0,0);pastedPhoto=null;pastedProductVersion=loadVersion;
  updateFinal();
  $('status').textContent='已貼上整張圖片，確認背景後可暫存。';
 };
@@ -2181,6 +2181,7 @@ async function autoCut(kind='auto',getFile=null){
   }
   keepHistory(previous);
   ctx.putImageData(result,0,0);
+  if(kind==='paste')pastedProductVersion=version;
   if(kind!=='paste')pastedPhoto=null;
   if(kind!=='paste'){resetBaseline=result;baselineIsCut=true;}
   updateFinal();
@@ -3380,7 +3381,7 @@ function updateCutout(entry,dataUrl){
  entry.repairFrame=dataUrl===finalDataUrl?repairFrame:null;
  // Backups use the same 600px PNG format even if the user sent a full-size original.
  entry.backupPng=dataUrl===originalDataUrl&&originalWork?make600Image(originalWork):'';
- entry.dataUrl=dataUrl;entry.url='';entry.stamp=new Date(Date.now()+8*3600000).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');entry.failed=false;
+ entry.newFile=entry.version===pastedProductVersion;entry.dataUrl=dataUrl;entry.url='';entry.stamp=new Date(Date.now()+8*3600000).toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','_');entry.failed=false;
 }
 async function registerCutout(dataUrl,staged){
  if(splitPreviewActive||stagingCutout||cutoutHandoffVersion===loadVersion)return;
