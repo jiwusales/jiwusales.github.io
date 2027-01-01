@@ -313,6 +313,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
      port1.onmessage=({data})=>{
       if(data?.started===true){wait(200000);return;}
       if(data?.setup===true){wait(21*60*1000);return;}
+      if(data?.queued===true){clearTimeout(timer);port1.close();resolve({queued:true});return;}
       const url=data?.url;
       if(typeof url==='string'&&(/^https:\/\/raw\.githubusercontent\.com\/jiwusales\/imgh\/main\/images\/jwimg_(\d{8}_\d{6})(?:_(?:[a-f0-9]{8}|[a-f0-9]{16}|[a-f0-9]{40}))?\.(png|jpg|webp)$/.exec(url)?.[1]===stamp||jiwuReusedImageReceipt(data)))finish(url);
       else finish('',typeof data?.error==='string'?data.error.slice(0,180):'');
@@ -320,7 +321,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
      wait(8000);
      try{
       if(opener.closed)throw Error();
-      opener.postMessage({type:'jiwu-image-edit-lan-upload',requestId:id,dataUrl,stamp,newFile},parentOrigin,[port2]);
+      opener.postMessage({type:'jiwu-image-edit-lan-upload',requestId:id,dataUrl,stamp,newFile,background:true},parentOrigin,[port2]);
      }catch{finish('','原商品卡已關閉，請下載備份。');}
     }):null,
     pending(message){return post('jiwu-image-edit-pending',{message:String(message||'尚未回填').slice(0,180)},id);},
