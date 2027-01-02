@@ -591,13 +591,13 @@ button:disabled{opacity:.52;cursor:not-allowed}
   </details>
  </section>
  <section>
-  <h3>2　匯回透明 PNG</h3>
-  <p>在 Gemini 複製去背圖，回到這裡貼上。也可以選檔或拖入透明 PNG。會使用整張貼圖，請確認顏色和印花正確。</p>
+  <h3>2　匯回圖片</h3>
+  <p>可貼上或選擇任何背景的圖片，會直接使用整張貼圖，請確認顏色和印花正確。</p>
   <div id="geminiDrop">
    <canvas id="geminiPreview" width="640" height="640" aria-label="以深灰底預覽去背效果" hidden></canvas>
    <div class="web-actions">
-    <input id="geminiFile" type="file" accept="image/png,.png" hidden>
-    <button id="geminiPick" type="button">選擇 PNG</button>
+    <input id="geminiFile" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
+    <button id="geminiPick" type="button">選擇圖片</button>
     <button id="geminiPaste" type="button">貼上結果</button>
    </div>
    <div id="geminiNote" role="status"></div>
@@ -605,7 +605,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
  </section>
  <footer>
   <button id="geminiCancel" type="button">取消</button>
-  <button id="geminiApply" type="button" disabled>套用去背</button>
+  <button id="geminiApply" type="button" disabled>套用圖片</button>
  </footer>
 </dialog>
 <div id="brushCursor"></div>
@@ -729,7 +729,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
     </div>
     <div class="preview-actions">
      <button id="uploadOriginalBtn" type="button" disabled>上傳原圖</button>
-     <button id="pasteProductBtn" type="button" hidden title="從 Gemini 複製圖片後，可直接按 ⌘V 或 Ctrl+V">貼上去背圖</button>
+     <button id="pasteProductBtn" type="button" hidden title="從 Gemini 複製圖片後，可直接按 ⌘V 或 Ctrl+V">貼上圖片</button>
     </div>
    </section>
 
@@ -958,10 +958,9 @@ async function productPasteResult(blob,current){
  const g=work.getContext('2d',{willReadFrequently:true});
  g.imageSmoothingQuality='high';g.drawImage(img,left,top,dw,dh);
  const pixels=g.getImageData(0,0,work.width,work.height);
- if(checkPasteTransparency(pixels,left,top,dw,dh))return pixels;
- // Keep the current edit until the operator accepts an opaque image.
- pastedPhoto={version:loadVersion,work};
- throw Error('貼圖沒有透明背景。可按「使用整張貼圖」再用 Auto 去背。');
+ // Reject empty images, not opaque ones. Preserve the pasted pixels and background.
+ checkPasteTransparency(pixels,left,top,dw,dh);
+ return pixels;
 }
 $('pasteProductBtn').onclick=()=>pasteProduct(readProductClipboard);
 $('pasteWholeBtn').onclick=()=>{
@@ -1928,35 +1927,31 @@ function webCutout(current){
   try{
    const blob=await getFile();
    if(!valid())return;
-   if(!blob)throw Error('請選擇 Gemini 下載的透明 PNG。');
-   if(blob.size>32*1024*1024)throw Error('圖片超過 32 MB，請選擇較小的 PNG。');
-   const head=new DataView(await blob.slice(0,24).arrayBuffer());
-   if(head.byteLength!==24||head.getUint32(0)!==0x89504e47||head.getUint32(4)!==0x0d0a1a0a||
-      head.getUint32(8)!==13||head.getUint32(12)!==0x49484452)
-    throw Error('請從 Gemini 下載透明 PNG，截圖或 JPG 無法保留透明背景。');
-   const w=head.getUint32(16),h=head.getUint32(20);
-   if(w!==h||w<64||w>4096)throw Error('請讓 Gemini 保留正方形構圖，邊長需為 64 至 4096 像素。');
+   if(!blob||!/^image\/(png|jpeg|webp|avif|gif)$/i.test(blob.type))throw Error('請選擇圖片。');
+   if(blob.size>32*1024*1024)throw Error('圖片超過 32 MB，請選擇較小的圖片。');
    if(!valid())return;
    const url=URL.createObjectURL(blob);
    let image;
    try{image=await loadImage(url);}finally{URL.revokeObjectURL(url);}
    if(!valid())return;
-   if(image.naturalWidth!==w||image.naturalHeight!==h)throw Error('圖片尺寸有誤，請重新下載。');
+   const w=image.naturalWidth,h=image.naturalHeight;
+   if(!w||!h||Math.min(w,h)<32||Math.max(w,h)>8192)throw Error('圖片尺寸有誤，請重新選擇完整圖片。');
    const work=document.createElement('canvas');
    work.width=originalWork.width;work.height=originalWork.height;
    const c=work.getContext('2d');
    c.imageSmoothingQuality='high';
-   c.drawImage(image,0,0,work.width,work.height);
+   const ratio=Math.min(work.width/w,work.height/h),dw=Math.round(w*ratio),dh=Math.round(h*ratio);
+   const left=Math.floor((work.width-dw)/2),top=Math.floor((work.height-dh)/2);
+   c.drawImage(image,left,top,dw,dh);
    const result=c.getImageData(0,0,work.width,work.height);
-   if(!checkPasteTransparency(result))
-    throw Error('找不到透明背景，請選擇透明 PNG。');
+   checkPasteTransparency(result,left,top,dw,dh);
    preview.getContext('2d').drawImage(work,0,0,preview.width,preview.height);
    preview.hidden=false;candidate=result;apply.disabled=false;
-   note.textContent='請確認袖口、下襬和印花完整，再套用去背。';
+   note.textContent='請確認圖片完整，再套用圖片。';
    $('geminiHelp').open=false;
    apply.scrollIntoView({block:'nearest'});
   }catch(error){
-   if(valid())fail(error instanceof Error&&error.name==='Error'?error.message:'無法讀取圖片，請改用「選擇 PNG」。');
+   if(valid())fail(error instanceof Error&&error.name==='Error'?error.message:'無法讀取圖片，請改用「選擇圖片」。');
   }
  };
  const incoming=transfer=>Array.from(transfer?.files||[]).find(f=>f.type==='image/png')||transfer?.files?.[0];
@@ -1988,7 +1983,8 @@ function webCutout(current){
    if(allowProductPaste()){accepted={productBlob:readProductClipboard()};accepted.productBlob.catch(()=>{});dialog.close();return;}
    return read(async()=>{
    for(const item of await navigator.clipboard.read()){
-    if(item.types.includes('image/png'))return item.getType('image/png');
+    const type=item.types.includes('image/png')?'image/png':item.types.find(t=>t.startsWith('image/'));
+    if(type)return item.getType(type);
    }
    });
   });
@@ -2151,7 +2147,7 @@ async function autoCut(kind='auto',getFile=null){
   const before=kind==='quick'?originalWork.getContext('2d').getImageData(0,0,canvas.width,canvas.height):previous;
   let result;
   if(kind==='web'){
-   report('等待匯回 Gemini 透明 PNG…');
+   report('等待匯回圖片…');
    result=await webCutout(current);
    if(!current())return;
    if(!result){report('已取消，保留目前圖片');return;}
@@ -2193,9 +2189,9 @@ async function autoCut(kind='auto',getFile=null){
    return;
   }
   if(kind==='paste'){
-   report('已貼上整張去背圖，確認預覽後按「暫存」或「上傳」。');return;
+   report('已貼上整張圖片，確認預覽後按「暫存」或「上傳」。');return;
   }
-  report(kind==='web'?'已套用整張 Gemini 去背圖':'自動去背完成（本機）');
+  report(kind==='web'?'已套用整張圖片':'自動去背完成（本機）');
  }catch(e){
   report('去背失敗，已保留原圖。'+(e?.message||'請稍後重試。'));
  }finally{
