@@ -800,7 +800,7 @@ button:disabled{opacity:.52;cursor:not-allowed}
 <script type="module">
 
 
-import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20270101-instant-product-preview';
+import{createImageEditBridge,createProductImageEditBridge,jiwuCutoutTabBus,jiwuAcceptHistoryClaim}from'./image-edit-bridge.js?v=20270102-reconnect-paste';
 const launchQuery=new URLSearchParams(location.search);
 const productBridgeMode=launchQuery.get('edit')==='launch'||(launchQuery.has('tabRequest')&&launchQuery.get('tabKind')!=='catalog');
 
@@ -3321,7 +3321,9 @@ function canvasToBlob(c,type,quality){
 
 
 let backgroundCutoutTail=Promise.resolve(),cutoutHandoffVersion=-1,backgroundCutoutCount=0;
-const stagedCutouts=[];
+const stagedCutouts=[],recoveryCutouts=new Map();
+let loadedProductKey='';
+const recoveryKey=(sourceUrl,productKey)=>JSON.stringify([productKey||'',sourceUrl]);
 let cutoutBatchKey='',cutoutSourceUrl='',stagingCutout=false,uploadingStaged=false,stagedSourceVersion=-1;
 function canQuickCut(){
  return imageEditBridge.active&&!!window.jiwuTools?.authenticated&&!!cutoutBatchKey&&!!cutoutSourceUrl&&
@@ -3358,8 +3360,8 @@ function paintStagedCutouts(){
  send.disabled=(!count&&!fresh)||uploadingStaged||stagingCutout||autoBusy||!!backgroundCutoutCount;
  $('discardStagedBtn').hidden=!count;
  $('discardStagedBtn').disabled=uploadingStaged||stagingCutout||!!backgroundCutoutCount;
- $('saveBatchBtn').hidden=!count;
- $('backupTools').hidden=!count;
+ $('saveBatchBtn').hidden=!count&&!recoveryCutouts.size;
+ $('backupTools').hidden=!count&&!recoveryCutouts.size;
  if(!selectedSplit&&cutoutHandoffVersion===loadVersion)$('uploadCutBtn').disabled=true;
 }
 function sendBackup(entries){
@@ -3371,7 +3373,7 @@ function sendBackup(entries){
  document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
-$('saveBatchBtn').onclick=()=>sendBackup(stagedCutouts);
+$('saveBatchBtn').onclick=()=>sendBackup([...stagedCutouts,...recoveryCutouts.values()]);
 function updateCutout(entry,dataUrl){
  // A staged upload can finish after another photo has been opened.
  entry.repairFrame=dataUrl===finalDataUrl?repairFrame:null;
@@ -3393,7 +3395,7 @@ async function registerCutout(dataUrl,staged){
   if(!ticket){
    if(entry.version===loadVersion){
     cutoutHandoffVersion=-1;$('uploadCutBtn').disabled=false;
-    $('status').textContent='後台未連線，請先另存成品，再從商品卡開啟去背。';
+    $('status').textContent='商品連線已失效，圖片仍保留；從左側同一張圖片再按修圖即可重新連接。';
    }
    return;
   }
@@ -3524,7 +3526,7 @@ $('discardStagedBtn').onclick=()=>{
  paintStagedCutouts();$('status').textContent='已清除暫存，原圖不變。';
 };
 window.addEventListener('beforeunload',event=>{
- if(!stagedCutouts.length&&!stagingCutout)return;
+ if(!stagedCutouts.length&&!stagingCutout&&!recoveryCutouts.size)return;
  event.preventDefault();event.returnValue='';
 });
 async function upload(dataUrl){
@@ -3707,14 +3709,23 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
  onBeforeClaim({sameParent}){
   if(autoBusy||drawing||splitUploading||stagingCutout||uploadingStaged||replaceTarget||document.querySelector('dialog[open]'))return '目前圖片正在處理或覆蓋原圖，完成後才可切換。';
   if(!sameParent&&(stagedCutouts.length||stagedSplitCount()))return '有待上傳的暫存，請先完成，再從另一個商品分頁切換。';
-  if(originalWork&&cutoutHandoffVersion!==loadVersion&&(!cutoutBatchKey||pastedPhoto||splitPreviewActive||make600Image(canvas,false,{...outputPosition})!==loadedClaimPreview))return '工具箱有一張還沒上傳的圖片，請先完成或清除，再切換。';
+  if(originalWork&&cutoutHandoffVersion!==loadVersion&&(!cutoutBatchKey||pastedPhoto||splitPreviewActive||make600Image(canvas,false,{...outputPosition})!==loadedClaimPreview)){
+   // A stale product ticket must not strand the reusable tool. Store edited pixels separately;
+   // only reconnect them to the exact source/product that the operator opens again.
+   if(!productBridgeMode||!cutoutBatchKey||!cutoutSourceUrl||splitPreviewActive)return '有未上傳的圖片，請先完成。';
+   if(finalTimer)updateFinal();
+   if(recoveryCutouts.size>=24&&!recoveryCutouts.has(recoveryKey(cutoutSourceUrl,loadedProductKey)))return '有 24 張未回填的修圖，請先下載備份或重新開啟商品回填。';
+   recoveryCutouts.set(recoveryKey(cutoutSourceUrl,loadedProductKey),{sourceUrl:cutoutSourceUrl,productKey:loadedProductKey,dataUrl:finalDataUrl,work:canvas.toDataURL('image/png'),color:outputColor,centered:outputCentered,position:{...outputPosition},pasted:pastedProductVersion===loadVersion,cut:baselineIsCut});
+   paintStagedCutouts();
+  }
   return '';
  },
- async onSource({dataUrl,batchKey,sourceUrl,repairDataUrl}){
+ async onSource({dataUrl,batchKey,sourceUrl,repairDataUrl,productKey=''}){
   window.jiwuRevealToolPane?.();
   if(splitUploading)throw Error('拆圖還在上傳，請完成後再切換圖片。');
   if(!stageCurrentSplitBatch({quiet:true}))throw Error('暫存已滿，請先上傳再換圖。');
   cutoutSourceUrl=sourceUrl;
+  loadedProductKey=productKey;
   cutoutBatchKey=batchKey||'';
   if(!window.jiwuTools?.authenticated)throw Error('請先登入吉物工具箱');
   const blob=await (await fetch(dataUrl)).blob();
@@ -3722,6 +3733,16 @@ const imageEditBridge=(productBridgeMode?createProductImageEditBridge:createImag
   if(!originalSource)throw Error('商品圖片載入失敗，請回後台重新點選去背');
   loadedClaimPreview=make600Image(canvas,false,{...outputPosition});
   stagedSourceVersion=loadVersion;paintStagedCutouts();
+  const key=recoveryKey(sourceUrl,productKey),recovered=recoveryCutouts.get(key);
+  if(recovered){
+   const restored=await loadImage(recovered.work);
+   if(restored.naturalWidth===canvas.width&&restored.naturalHeight===canvas.height){
+    saveHistory();ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(restored,0,0);
+    setDefaultOutputFormat(recovered.color,recovered.centered);Object.assign(outputPosition,recovered.position);
+    baselineIsCut=recovered.cut;if(recovered.pasted)pastedProductVersion=loadVersion;
+    recoveryCutouts.delete(key);updateFinal();$('status').textContent='已重新連線並恢復原本修圖，可直接上傳。';return;
+   }
+  }
   if(repairDataUrl!==undefined){
    $('status').textContent=alignedRepair?'已對齊去背前原圖，按「⊕」可用筆刷或選取補回。':'原圖已變更或無法讀取，目前只能修補這張去背圖。';
    return;
