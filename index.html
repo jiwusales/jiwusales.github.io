@@ -20,7 +20,8 @@ if(code.startsWith('pay')){
  const u=new URL('https://jiwu-mac-relay.jiwusales.workers.dev/functions/v1/jiwu-admin-test');
  u.searchParams.set('paymentCard',token);if(m[2])u.searchParams.set('part','details');location.replace(u.href);
  }catch{const invalid=()=>{document.body.textContent='匯款連結無效，請向吉物索取正確連結。';};if(document.body)invalid();else document.addEventListener('DOMContentLoaded',invalid,{once:true});}})();
-}else location.replace('https://jiwusales.github.io/jiwu_menu/'+(/^[a-f0-9]{6,8}$/.test(code)?'NEWGOODS.html?short='+encodeURIComponent(code):''));
+}else if(['76c727','817344'].includes(code))location.replace('https://jiwusales.github.io/jiwu_menu/NJP.html');
+else location.replace('https://jiwusales.github.io/jiwu_menu/'+(/^[a-f0-9]{6,8}$/.test(code)?'NEWGOODS.html?short='+encodeURIComponent(code):''));
 </script>
 </head>
 <body></body>
