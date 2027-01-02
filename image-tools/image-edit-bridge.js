@@ -243,6 +243,9 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
    return;
   }
   if(data.requestId!==requestId)return;
+  if(data.type==='jiwu-image-edit-product-canceled'){
+   sourceLoaded=false;claimedAt=0;onError('已保留修圖內容，從左側再按修圖即可重新連接。');return;
+  }
   if(data.type==='jiwu-image-edit-switch'){
    if(sourceLoading||pendingUpload||typeof data.nextRequestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(data.nextRequestId))return;
    let reason='';
@@ -278,7 +281,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
     /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(layer)?layer:'';
   }
   sourceLoading=true;
-  try{await onSource({dataUrl:data.dataUrl,...(repairDataUrl===undefined?{}:{repairDataUrl}),sourceUrl:typeof data.sourceUrl==='string'?data.sourceUrl:'',batchKey:typeof data.batchKey==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(data.batchKey)?data.batchKey:''});sourceLoaded=true;}
+  try{await onSource({dataUrl:data.dataUrl,...(repairDataUrl===undefined?{}:{repairDataUrl}),sourceUrl:typeof data.sourceUrl==='string'?data.sourceUrl:'',productKey:typeof data.productKey==='string'?data.productKey.slice(0,512):'',batchKey:typeof data.batchKey==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(data.batchKey)?data.batchKey:''});sourceLoaded=true;}
   catch(error){sourceError(error?.message||'商品圖片載入失敗');}
   finally{sourceLoading=false;}
  }
@@ -293,7 +296,7 @@ export function createProductImageEditBridge({onSource,onError,onApplied,onBefor
    if(!active||!sourceLoaded||pendingUpload)return null;
    const id=requestId;
    const accepted=await new Promise(resolve=>{
-    const timeout=setTimeout(()=>{pendingUpload=null;resolve(false);},2500);
+    const timeout=setTimeout(()=>{pendingUpload=null;resolve(false);},7000);
     pendingUpload=ok=>{clearTimeout(timeout);resolve(ok);};
     if(!post('jiwu-image-edit-upload-start',{staged,confirmApply:true,lanUpload:parentMode||parentOrigin==='http://kidm4.local:7791'}))pendingUpload(false);
    });
@@ -551,7 +554,7 @@ export function createImageEditBridge({onSource,onError,onApplied,onBeforeSwitch
    if(catalog||!active||!sourceLoaded||pendingUpload)return null;
    const id=requestId;
    const accepted=await new Promise(resolve=>{
-    const timeout=setTimeout(()=>{pendingUpload=null;resolve(false);},2500);
+    const timeout=setTimeout(()=>{pendingUpload=null;resolve(false);},7000);
     pendingUpload=ok=>{clearTimeout(timeout);resolve(ok);};
     if(!post('jiwu-image-edit-upload-start'))pendingUpload(false);
    });
